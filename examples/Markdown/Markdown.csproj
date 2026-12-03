@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>Returns Markdown, with the parse options and with MarkdownConverter.</Description>
+    </PropertyGroup>
+</Project>

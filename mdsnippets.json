@@ -1,3 +1,4 @@
 {
-  "Convention": "InPlaceOverwrite"
+  "Convention": "InPlaceOverwrite",
+  "ExcludeMarkdownDirectories": ["tests", "docs-site"]
 }

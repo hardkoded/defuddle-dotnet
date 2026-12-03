@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>Downloads a page and parses it. Pass the URL as the first argument. Needs network access.</Description>
+    </PropertyGroup>
+</Project>

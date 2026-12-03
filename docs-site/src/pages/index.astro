@@ -1,0 +1,345 @@
+---
+import "@fontsource-variable/figtree/wght.css";
+import "@fontsource/dm-mono/latin-400.css";
+import "@fontsource/dm-mono/latin-500.css";
+import logo from "../assets/logo.png";
+import { siteOrigin } from "../../site.mjs";
+import "../styles/landing.css";
+import Analytics from "@vercel/analytics/astro";
+
+const base = import.meta.env.BASE_URL;
+const href = (path: string) => `${base}${path.replace(/^\//, "")}`;
+const canonical = new URL(base, siteOrigin).href;
+const repo = "https://github.com/hardkoded/defuddle-dotnet";
+const upstream = "https://github.com/kepano/defuddle";
+const sponsor = "https://github.com/sponsors/hardkoded";
+const sampleUrl = `${repo}/blob/main/examples/Markdown/Program.cs`;
+const install = "dotnet add package Defuddle";
+const cliSample = `dotnet tool install -g Defuddle.Cli
+defuddle parse page.html --markdown`;
+
+const description =
+    "Get the main content of any page as clean HTML or Markdown. Unofficial community .NET port of defuddle.";
+
+// examples/Markdown/Program.cs, the markdown-option region, plus the using that file declares.
+// Line breaks are only so each line fits the card. The calls are the example's.
+const sampleHtml = [
+    `<span class="k">using</span> Defuddle;`,
+    ``,
+    `<span class="k">var</span> result = <span class="t">DefuddleParser</span>.<span class="f">ParseHtml</span>(`,
+    `    html,`,
+    `    <span class="k">new</span> <span class="t">DefuddleOptions</span>`,
+    `    {`,
+    `        Url = <span class="s">&quot;https://example.com/blog/tide-pools&quot;</span>,`,
+    `        Markdown = <span class="k">true</span>,`,
+    `    });`,
+    ``,
+    `<span class="t">Console</span>.<span class="f">WriteLine</span>(result.Content);`,
+].join("\n");
+---
+
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Defuddle for .NET</title>
+        <meta name="description" content={description} />
+        <meta name="theme-color" content="#08100f" />
+        <link rel="canonical" href={canonical} />
+        <link rel="icon" href={href("favicon.png")} />
+        <meta property="og:title" content="Defuddle for .NET" />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:type" content="website" />
+        <Analytics />
+    </head>
+    <body>
+        <a class="skip" href="#content">Skip to content</a>
+        <header class="nav">
+            <div class="wrap nav-inner">
+                <div class="nav-start">
+                    <a class="brand" href={base}>
+                        <img src={logo.src} width={logo.width} height={logo.height} alt="" />
+                        <span>Defuddle <span class="brand-mark">for .NET</span></span>
+                    </a>
+                    <a class="nav-docs" href={href("docs/")}>Docs</a>
+                </div>
+                <div class="nav-links">
+                    <a class="icon-button" href={repo} aria-label="Defuddle for .NET on GitHub">
+                        <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+                            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.7 7.7 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"></path>
+                        </svg>
+                    </a>
+                    <a class="button button-ghost" href={sponsor}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 20s-7-4.4-7-9.1C5 8 6.8 6.2 9.2 6.2c1.3 0 2.4.6 2.8 1.6.4-1 1.5-1.6 2.8-1.6C17.2 6.2 19 8 19 10.9 19 15.6 12 20 12 20Z"></path>
+                        </svg>
+                        Sponsor
+                    </a>
+                </div>
+                <a class="button button-primary nav-cta" href={href("quickstart/")}>
+                    Get started
+                    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 8h10M9 4l4 4-4 4"></path>
+                    </svg>
+                </a>
+            </div>
+        </header>
+
+        <main id="content">
+            <section class="hero" aria-labelledby="hero-title">
+                <svg class="hero-art" viewBox="0 0 1400 780" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M0 168h84l28 28h48"></path>
+                        <path d="M0 592h72l40-40h52"></path>
+                        <path d="M1224 112h72l44 44h60"></path>
+                        <path d="M1216 668h80l32-32h72"></path>
+                    </g>
+                    <g fill="none" stroke="currentColor" stroke-width="1.25">
+                        <circle cx="0" cy="168" r="5"></circle>
+                        <circle cx="160" cy="196" r="5"></circle>
+                        <circle cx="0" cy="592" r="5"></circle>
+                        <circle cx="164" cy="552" r="5"></circle>
+                        <circle cx="1224" cy="112" r="5"></circle>
+                        <circle cx="1400" cy="156" r="5"></circle>
+                        <circle cx="1216" cy="668" r="5"></circle>
+                        <circle cx="1400" cy="636" r="5"></circle>
+                    </g>
+                </svg>
+                <div class="wrap hero-grid">
+                    <div>
+                        <p class="eyebrow">Defuddle for .NET</p>
+                        <h1 id="hero-title">Keep the article.<br />Drop the clutter.</h1>
+                        <p class="lede">
+                            Defuddle finds the main content of a web page, removes sidebars, headers, footers, and
+                            other non-essential elements, and returns clean HTML or Markdown with the page's metadata.
+                        </p>
+                        <p class="fineprint">
+                            Unofficial community port of <a href={upstream}>defuddle</a> by Steph Ango (@kepano).
+                            Not an official defuddle product.
+                        </p>
+                        <div class="hero-actions">
+                            <a class="button button-primary" href={href("quickstart/")}>
+                                Get started
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M3 8h10M9 4l4 4-4 4"></path>
+                                </svg>
+                            </a>
+                            <a class="button button-ghost" href={repo}>
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+                                    <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"></path>
+                                </svg>
+                                Star on GitHub
+                            </a>
+                        </div>
+                        <div class="install">
+                            <span class="prompt" aria-hidden="true">$</span>
+                            <code>{install}</code>
+                            <button type="button" class="copy" data-copy={install} aria-live="polite">Copy</button>
+                        </div>
+                        <p class="install-note">
+                            It targets <code>net10.0</code> and <code>netstandard2.0</code>.{" "}
+                            <a href="https://www.nuget.org/packages/Defuddle">Defuddle on NuGet</a>.
+                        </p>
+                    </div>
+
+                    <figure class="code-card">
+                        <figcaption class="code-bar">
+                            <span class="code-file">
+                                <span class="lang-badge">C#</span>
+                                Markdown
+                            </span>
+                            <span class="code-status">
+                                <span class="live-dot" aria-hidden="true"></span>
+                                <a href={sampleUrl}>Example source</a>
+                            </span>
+                        </figcaption>
+                        <pre><code set:html={sampleHtml} /></pre>
+                        <div class="code-foot">
+                            <span>Markdown = true returns Markdown in result.Content</span>
+                        </div>
+                    </figure>
+                </div>
+            </section>
+
+            <section class="band" aria-label="Project facts">
+                <div class="wrap band-grid">
+                    <div class="band-item">
+                        <p class="band-kicker">Package</p>
+                        <h2>Defuddle</h2>
+                        <p>A library and a CLI tool</p>
+                    </div>
+                    <div class="band-item">
+                        <p class="band-kicker">Targets</p>
+                        <h2>net10.0</h2>
+                        <p>and netstandard2.0</p>
+                    </div>
+                    <div class="band-item">
+                        <p class="band-kicker">Upstream</p>
+                        <h2>0.19.13</h2>
+                        <p>Ported from defuddle</p>
+                    </div>
+                    <div class="band-item">
+                        <p class="band-kicker">License</p>
+                        <h2>MIT</h2>
+                        <p>Same as upstream</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section" aria-labelledby="features-title">
+                <div class="wrap">
+                    <div class="section-head">
+                        <p class="eyebrow">Why Defuddle</p>
+                        <h2 id="features-title">The defuddle extraction pipeline, in the C# you already write.</h2>
+                    </div>
+                    <ul class="features">
+                        <li class="feature">
+                            <span class="feature-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path d="M12 5V3M12 21v-2M5 12H3M21 12h-2M6.2 6.2 4.8 4.8M19.2 19.2l-1.4-1.4M17.8 6.2l1.4-1.4M4.8 19.2l1.4-1.4"></path>
+                                </svg>
+                            </span>
+                            <h3>Main content</h3>
+                            <p>
+                                <code>DefuddleParser</code> picks the element that holds the content and removes the clutter around it. Set <code>ContentSelector</code> when you already know where it is.
+                            </p>
+                            <a class="more" href={href("options/")}>
+                                Options
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+                            </a>
+                        </li>
+                        <li class="feature">
+                            <span class="feature-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24">
+                                    <path d="M4 15c2-4 4-4 6 0s4 4 6 0 4-4 6 0"></path>
+                                    <path d="M4 9c2-4 4-4 6 0s4 4 6 0 4-4 6 0"></path>
+                                </svg>
+                            </span>
+                            <h3>Markdown output</h3>
+                            <p>
+                                Set <code>Markdown</code> to get Markdown in <code>Content</code>, or <code>SeparateMarkdown</code> to keep the HTML and fill <code>ContentMarkdown</code>.
+                            </p>
+                            <a class="more" href={href("markdown/")}>
+                                Markdown
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+                            </a>
+                        </li>
+                        <li class="feature">
+                            <span class="feature-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24">
+                                    <path d="M8 4H5v15h14V8l-4-4H8z"></path>
+                                    <path d="M15 4v4h4M8 13h8M8 16h5"></path>
+                                </svg>
+                            </span>
+                            <h3>Metadata</h3>
+                            <p>
+                                Title, author, description, publication date, site, images, schema.org data, and meta tags come back on the same response.
+                            </p>
+                            <a class="more" href={href("response/")}>
+                                Response
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+                            </a>
+                        </li>
+                        <li class="feature">
+                            <span class="feature-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24">
+                                    <path d="M8 8h8v8H8z"></path>
+                                    <path d="M4 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4"></path>
+                                </svg>
+                            </span>
+                            <h3>Site extractors</h3>
+                            <p>
+                                Pages from sites such as GitHub, Reddit, Hacker News, YouTube, Wikipedia, and X have their own extractors, picked by URL.
+                            </p>
+                            <a class="more" href={href("extractors/")}>
+                                Extractors
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </section>
+
+            <section class="section steps-section" aria-labelledby="steps-title">
+                <div class="wrap steps-layout">
+                    <div class="steps-copy">
+                        <p class="eyebrow">Get started</p>
+                        <h2 id="steps-title">From a page of HTML to Markdown, in three steps.</h2>
+                        <p class="lede">
+                            Install the package, parse a page, then read the content and metadata. Each step links to the page that has the rest.
+                        </p>
+                        <a class="button button-primary" href={href("quickstart/")}>
+                            Read the quickstart
+                            <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 8h10M9 4l4 4-4 4"></path>
+                            </svg>
+                        </a>
+                    </div>
+                    <ol class="steps">
+                        <li class="step">
+                            <span class="step-index" aria-hidden="true"></span>
+                            <div>
+                                <h3>Install the package</h3>
+                                <p>Add <code>Defuddle</code> to a project that targets <code>net10.0</code> or <code>netstandard2.0</code>.</p>
+                                <pre class="chip"><code>dotnet add package Defuddle</code></pre>
+                                <a class="more" href={href("quickstart/")}>
+                                    Quickstart
+                                    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+                                </a>
+                            </div>
+                        </li>
+                        <li class="step">
+                            <span class="step-index" aria-hidden="true"></span>
+                            <div>
+                                <h3>Parse a page</h3>
+                                <p>Pass HTML to <code>ParseHtml</code>, or an AngleSharp document to <code>DefuddleParser</code>. Give the page URL so links resolve and site extractors can run.</p>
+                                <pre class="chip"><code>var result = DefuddleParser.ParseHtml(html);</code></pre>
+                                <a class="more" href={href("quickstart/#snippet-parse-html")}>
+                                    Parse HTML
+                                    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+                                </a>
+                            </div>
+                        </li>
+                        <li class="step">
+                            <span class="step-index" aria-hidden="true"></span>
+                            <div>
+                                <h3>Or use the terminal</h3>
+                                <p>The <code>Defuddle.Cli</code> tool parses a file, a URL, or standard input.</p>
+                                <pre class="chip"><code>{cliSample}</code></pre>
+                                <a class="more" href={href("cli/")}>
+                                    CLI
+                                    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+                                </a>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <div class="wrap">
+                <p><strong>Defuddle for .NET</strong></p>
+                <p>
+                    Unofficial community port of <a href={upstream}>kepano/defuddle</a>.
+                    <a href={`${repo}/blob/main/LICENSE`}>MIT</a>.
+                    Copyright 2025 Steph Ango (@kepano).
+                </p>
+                <nav class="footer-links" aria-label="Footer">
+                    <a href={href("docs/")}>Docs</a>
+                    <a href={href("quickstart/")}>Quickstart</a>
+                    <a href={href("options/")}>Options</a>
+                    <a href={href("markdown/")}>Markdown</a>
+                    <a href={href("cli/")}>CLI</a>
+                    <a href={href("api/")}>API</a>
+                    <a href={repo}>GitHub</a>
+                </nav>
+            </div>
+        </footer>
+        <script>
+            import "../scripts/landing-copy.js";
+        </script>
+    </body>
+</html>
