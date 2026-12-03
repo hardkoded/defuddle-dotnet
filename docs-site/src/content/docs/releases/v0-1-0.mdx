@@ -1,0 +1,34 @@
+---
+title: "v0.1.0"
+description: "Defuddle for .NET v0.1.0: the first release, a .NET port of defuddle 0.19.13."
+sidebar:
+  label: "v0.1.0"
+  order: 1
+editUrl: "https://github.com/hardkoded/defuddle-dotnet/edit/main/docs-site/src/content/docs/releases/v0-1-0.mdx"
+---
+
+_Released December 3, 2026_
+
+v0.1.0 is the first release of Defuddle for .NET, an unofficial community port of [defuddle](https://github.com/kepano/defuddle) 0.19.13 (commit [aabdc31](https://github.com/kepano/defuddle/commit/aabdc31)). The code started in [Vercel AI SDK for .NET](https://github.com/hardkoded/vercel-ai-sdk-dotnet) and now has its own repository.
+
+```bash
+dotnet add package Defuddle --version 0.1.0
+```
+
+The command line tool is a separate package:
+
+```bash
+dotnet tool install -g Defuddle.Cli --version 0.1.0
+```
+
+`Defuddle` targets `net10.0` and `netstandard2.0`.
+
+The full changelog is on the [GitHub release](https://github.com/hardkoded/defuddle-dotnet/releases/tag/v0.1.0).
+
+## What is in it
+
+- [`DefuddleParser`](/quickstart/) parses an HTML string or an AngleSharp document into clean content and [metadata](/response/).
+- [Markdown output](/markdown/), either in place of the HTML or next to it.
+- [Site extractors](/extractors/) picked by URL.
+- [Options](/options/) for each removal step, and a [debug mode](/debugging/) that reports what was removed.
+- The [`defuddle` command](/cli/) with upstream's `parse` command.
