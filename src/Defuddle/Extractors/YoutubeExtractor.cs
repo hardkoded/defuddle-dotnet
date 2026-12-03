@@ -563,9 +563,8 @@ internal sealed class YoutubeExtractor(
 
                 // Walk up to the panel item, then to the next sibling to find the timestamp.
                 var panelItem = ch.Closest("macro-markers-panel-item-view-model");
-                var nextTimestamp = panelItem?.NextElementSibling?.QuerySelector(
-                    selectors.Timestamp
-                );
+                var nextItem = panelItem == null ? null : DefuddleDom.NextElementSibling(panelItem);
+                var nextTimestamp = nextItem?.QuerySelector(selectors.Timestamp);
                 var timeStr = (nextTimestamp?.TextContent ?? string.Empty).Trim();
                 var seconds = ParseTimestamp(timeStr);
                 if (seconds != null)

@@ -108,7 +108,7 @@ internal sealed class LwnExtractor(
             )
         )
         {
-            var prev = lastEl.PreviousElementSibling;
+            var prev = DefuddleDom.PreviousElementSibling(lastEl);
             lastEl.Remove();
             lastEl = prev;
         }

@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
+using AngleSharp.Html.Construction;
 
 namespace Defuddle;
 
@@ -52,9 +54,10 @@ internal static class DefuddleDom
 
         void PushChildren(INode parent, int depth)
         {
-            for (var child = parent.FirstChild; child != null; child = child.NextSibling)
+            var children = parent.ChildNodes;
+            for (var i = 0; i < children.Length; i++)
             {
-                if (child is IElement)
+                if (children[i] is IElement child)
                 {
                     stack.Push((child, depth));
                 }
@@ -82,9 +85,10 @@ internal static class DefuddleDom
                 continue;
             }
 
-            for (var child = node.LastChild; child != null; child = child.PreviousSibling)
+            var children = node.ChildNodes;
+            for (var i = children.Length - 1; i >= 0; i--)
             {
-                stack.Push(child);
+                stack.Push(children[i]);
             }
         }
 
@@ -241,16 +245,174 @@ internal static class DefuddleDom
         var container = template.Content;
         if (IsDeeperThan(container, MaxDepth))
         {
-            fragment.AppendChild(document.CreateTextNode(GetPlainText(container)));
+            AppendToFragment(fragment, document.CreateTextNode(GetPlainText(container)));
             return fragment;
         }
 
-        foreach (var child in container.ChildNodes.ToArray())
+        MoveChildren(container, fragment);
+        return fragment;
+    }
+
+    // Where a node was last found among the children of its parent. A lookup starts there, so walking siblings in either
+    // direction takes constant time per step, even when nodes are removed or inserted on the way.
+    private static readonly ConditionalWeakTable<INode, StrongBox<int>> s_childPositions = new();
+
+    // Shorter child lists are quick to scan from the start.
+    private const int ShortChildList = 32;
+
+    /// <summary>
+    /// <c>node.nextSibling</c>. AngleSharp scans the children of the parent from the start to find the node, so a walk
+    /// over many siblings with <see cref="INode.NextSibling"/> takes quadratic time.
+    /// </summary>
+    public static INode? NextSibling(INode node) => Sibling(node, 1);
+
+    /// <summary><c>node.previousSibling</c>, found as <see cref="NextSibling"/> is.</summary>
+    public static INode? PreviousSibling(INode node) => Sibling(node, -1);
+
+    /// <summary><c>element.nextElementSibling</c>, found as <see cref="NextSibling"/> is.</summary>
+    public static IElement? NextElementSibling(INode node) => ElementSibling(node, 1);
+
+    /// <summary><c>element.previousElementSibling</c>, found as <see cref="NextSibling"/> is.</summary>
+    public static IElement? PreviousElementSibling(INode node) => ElementSibling(node, -1);
+
+    private static INode? Sibling(INode node, int step)
+    {
+        var parent = node.Parent;
+        if (parent == null)
         {
-            fragment.AppendChild(child);
+            return null;
         }
 
-        return fragment;
+        var children = parent.ChildNodes;
+        var index = IndexInParent(parent, children, node) + step;
+        return index >= 0 && index < children.Length ? children[index] : null;
+    }
+
+    private static IElement? ElementSibling(INode node, int step)
+    {
+        var parent = node.Parent;
+        if (parent == null)
+        {
+            return null;
+        }
+
+        var children = parent.ChildNodes;
+        for (
+            var index = IndexInParent(parent, children, node) + step;
+            index >= 0 && index < children.Length;
+            index += step
+        )
+        {
+            if (children[index] is IElement element)
+            {
+                return element;
+            }
+        }
+
+        return null;
+    }
+
+    // The index of a child of parent, searched outwards from where the previous lookup in the parent found its node.
+    private static int IndexInParent(INode parent, INodeList children, INode node)
+    {
+        var length = children.Length;
+        var position = length > ShortChildList ? s_childPositions.GetOrCreateValue(parent) : null;
+        var start = position == null ? 0 : Math.Min(Math.Max(position.Value, 0), length - 1);
+        for (
+            int after = start, before = start - 1;
+            after < length || before >= 0;
+            after++, before--
+        )
+        {
+            var found =
+                after < length && ReferenceEquals(children[after], node) ? after
+                : before >= 0 && ReferenceEquals(children[before], node) ? before
+                : -1;
+            if (found >= 0)
+            {
+                if (position != null)
+                {
+                    position.Value = found;
+                }
+
+                return found;
+            }
+        }
+
+        throw new InvalidOperationException("The node is not a child of its parent.");
+    }
+
+    /// <summary>
+    /// <c>node.normalize()</c>: removes empty text nodes and merges adjacent ones. <see cref="INode.Normalize"/> looks up
+    /// every following sibling of a text node from the start of the list.
+    /// </summary>
+    public static void Normalize(INode node)
+    {
+        var children = node.ChildNodes;
+        for (var i = 0; i < children.Length; i++)
+        {
+            var child = children[i];
+            if (child is not IText text)
+            {
+                if (child.HasChildNodes)
+                {
+                    Normalize(child);
+                }
+
+                continue;
+            }
+
+            if (text.Length == 0)
+            {
+                node.RemoveChild(text);
+                i--;
+                continue;
+            }
+
+            var end = i + 1;
+            StringBuilder? merged = null;
+            while (end < children.Length && children[end] is IText sibling)
+            {
+                (merged ??= new StringBuilder()).Append(sibling.Data);
+                end++;
+            }
+
+            if (merged == null)
+            {
+                continue;
+            }
+
+            text.Append(merged.ToString());
+            for (var j = end - 1; j > i; j--)
+            {
+                node.RemoveChild(children[i + 1]);
+            }
+        }
+    }
+
+    /// <summary>Moves the children of <paramref name="source"/> to the end of <paramref name="fragment"/>.</summary>
+    public static void MoveChildren(INode source, IDocumentFragment fragment)
+    {
+        while (source.FirstChild is { } child)
+        {
+            AppendToFragment(fragment, child);
+        }
+    }
+
+    /// <summary>
+    /// <c>fragment.appendChild(node)</c> for an element, text or comment, none of which can contain the fragment. Before it
+    /// inserts into a fragment, AngleSharp searches every element of the fragment's document for a template that owns it,
+    /// so <see cref="INode.AppendChild"/> costs as much as the page is large. This appends without that search.
+    /// </summary>
+    public static void AppendToFragment(IDocumentFragment fragment, INode node)
+    {
+        node.Parent?.RemoveChild(node);
+        if (!ReferenceEquals(node.Owner, fragment.Owner))
+        {
+            fragment.Owner!.AdoptNode(node);
+        }
+
+        ((IConstructableNode)fragment).AddNode((IConstructableNode)node);
     }
 
     /// <summary>Checks for a dangerous protocol (javascript:, blob:, non-image data:). Maps to <c>isDangerousUrl</c>.</summary>
@@ -498,8 +660,18 @@ internal static class DefuddleDom
     }
 
     /// <summary>Unwraps an element: replaces it with its child nodes.</summary>
-    internal static void ReplaceWithChildren(IElement element) =>
-        element.Replace([.. element.ChildNodes]);
+    internal static void ReplaceWithChildren(IElement element)
+    {
+        var parent = element.Parent;
+        if (parent == null)
+        {
+            return;
+        }
+
+        var fragment = element.Owner!.CreateDocumentFragment();
+        MoveChildren(element, fragment);
+        parent.ReplaceChild(fragment, element);
+    }
 
     /// <summary>
     /// <c>new Date(value).toISOString().split('T')[0]</c>. Throws <see cref="FormatException"/> where JavaScript throws a

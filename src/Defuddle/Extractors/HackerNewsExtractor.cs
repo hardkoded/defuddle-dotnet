@@ -172,7 +172,7 @@ internal sealed class HackerNewsExtractor : BaseExtractor
             var site = row.QuerySelector(".sitestr")?.TextContent.Trim() ?? string.Empty;
 
             // The subtext row is the next sibling tr
-            var subRow = row.NextElementSibling;
+            var subRow = DefuddleDom.NextElementSibling(row);
             var score = subRow?.QuerySelector(".score")?.TextContent.Trim() ?? string.Empty;
             var author = subRow?.QuerySelector(AuthorSelector)?.TextContent.Trim() ?? string.Empty;
             var timestamp = subRow?.QuerySelector(".age")?.GetAttribute("title") ?? string.Empty;

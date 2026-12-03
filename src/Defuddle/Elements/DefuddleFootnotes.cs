@@ -1216,7 +1216,7 @@ internal static class DefuddleFootnotes
             if (trailingNumbered.Count >= 2 && CrossValidate(element, trailingNumbered))
             {
                 var toRemove = children.Skip(firstFootnoteIdx).ToList();
-                var prev = trailingNumbered[0].El.PreviousElementSibling;
+                var prev = DefuddleDom.PreviousElementSibling(trailingNumbered[0].El);
                 if (prev is not null)
                 {
                     var prevTag = prev.LocalName;
@@ -1515,7 +1515,7 @@ internal static class DefuddleFootnotes
                         }
 
                         var contentDiv = element.Owner!.CreateElement("div");
-                        var sibling = heading.NextElementSibling;
+                        var sibling = DefuddleDom.NextElementSibling(heading);
                         while (
                             sibling is not null
                             && !(
@@ -1532,7 +1532,7 @@ internal static class DefuddleFootnotes
                                 contentDiv.AppendChild(sibling.Clone(true));
                             }
 
-                            sibling = sibling.NextElementSibling;
+                            sibling = DefuddleDom.NextElementSibling(sibling);
                         }
 
                         AddFootnote(state, id, contentDiv);
@@ -1761,7 +1761,7 @@ internal static class DefuddleFootnotes
                     contentDiv.AppendChild(clone);
                 }
 
-                var sibling = el.NextElementSibling;
+                var sibling = DefuddleDom.NextElementSibling(el);
                 while (sibling is not null && string.IsNullOrEmpty(sibling.Id))
                 {
                     var sibAnchorId = GetChildAnchorId(sibling);
@@ -1771,7 +1771,7 @@ internal static class DefuddleFootnotes
                     }
 
                     contentDiv.AppendChild(sibling.Clone(true));
-                    sibling = sibling.NextElementSibling;
+                    sibling = DefuddleDom.NextElementSibling(sibling);
                 }
 
                 AddFootnote(state, id, contentDiv);
@@ -1920,7 +1920,7 @@ internal static class DefuddleFootnotes
                 firstParent is not null && firstParent != element && firstParent.LocalName == "div"
                     ? firstParent
                     : firstEl;
-            var prev = scanFrom.PreviousElementSibling;
+            var prev = DefuddleDom.PreviousElementSibling(scanFrom);
             if (
                 prev is not null
                 && s_heading.IsMatch(prev.LocalName)
@@ -1948,11 +1948,11 @@ internal static class DefuddleFootnotes
                 var (num, defPara) = paragraphs[i];
                 var nextDef = i + 1 < paragraphs.Count ? paragraphs[i + 1].El : null;
                 var contentDiv = StripMarkerAndWrap(defPara);
-                var sibling = defPara.NextElementSibling;
+                var sibling = DefuddleDom.NextElementSibling(defPara);
                 while (sibling is not null && sibling != nextDef && toRemoveSet.Contains(sibling))
                 {
                     contentDiv.AppendChild(sibling.Clone(true));
-                    sibling = sibling.NextElementSibling;
+                    sibling = DefuddleDom.NextElementSibling(sibling);
                 }
 
                 AddFootnote(state, num.ToString(CultureInfo.InvariantCulture), contentDiv);
@@ -2100,7 +2100,7 @@ internal static class DefuddleFootnotes
                 _pendingRemovals.Add(block);
 
                 // Drop the divider that set the block off from the article body
-                var prev = block.PreviousElementSibling;
+                var prev = DefuddleDom.PreviousElementSibling(block);
                 if (prev?.LocalName == "hr")
                 {
                     _pendingRemovals.Add(prev);
@@ -2135,7 +2135,7 @@ internal static class DefuddleFootnotes
                 var contentDiv = StripMarkerAndWrap(defPara);
 
                 // Collect subsequent siblings until the next numbered paragraph
-                var sibling = defPara.NextElementSibling;
+                var sibling = DefuddleDom.NextElementSibling(defPara);
                 while (sibling is not null && !numberedSet.Contains(sibling))
                 {
                     if (!string.IsNullOrWhiteSpace(sibling.TextContent))
@@ -2144,7 +2144,7 @@ internal static class DefuddleFootnotes
                     }
 
                     _pendingRemovals.Add(sibling);
-                    sibling = sibling.NextElementSibling;
+                    sibling = DefuddleDom.NextElementSibling(sibling);
                 }
 
                 AddFootnote(state, num.ToString(CultureInfo.InvariantCulture), contentDiv);
@@ -2202,13 +2202,13 @@ internal static class DefuddleFootnotes
                     foreach (var label in footrefs)
                     {
                         // Find the sidenote that follows this label (possibly with input in between)
-                        var sibling = label.NextElementSibling;
+                        var sibling = DefuddleDom.NextElementSibling(label);
                         if (
                             sibling is { LocalName: "input" }
                             && sibling.ClassList.Contains("footref-toggle")
                         )
                         {
-                            sibling = sibling.NextElementSibling;
+                            sibling = DefuddleDom.NextElementSibling(sibling);
                         }
 
                         if (
@@ -2239,7 +2239,7 @@ internal static class DefuddleFootnotes
 
                         // Replace label + input + sidenote with a footnote reference
                         var reference = CreateFootnoteReference(number, $"fnref:{number}");
-                        var inputEl = label.NextElementSibling;
+                        var inputEl = DefuddleDom.NextElementSibling(label);
                         if (
                             inputEl is { LocalName: "input" }
                             && inputEl.ClassList.Contains("footref-toggle")

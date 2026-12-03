@@ -811,7 +811,11 @@ public sealed partial class DefuddleParser
             var clone = Step("cloneDocument", () =>
             {
                 var copy = CloneDocument(_doc);
-                copy.Body?.Normalize();
+                if (copy.Body != null)
+                {
+                    DefuddleDom.Normalize(copy.Body);
+                }
+
                 return copy;
             });
 
