@@ -39,4 +39,4 @@ That needs the .NET 10 SDK. It restores the local DocFX tool (`dotnet-tools.json
 
 ## Hosting
 
-`.github/workflows/docs.yml` only builds and checks this site. It runs on every pull request and on every push to `main`, and uploads the build as a workflow artifact. It does not deploy. Vercel is the host: a project at `defuddle-dotnet.vercel.app` with `docs-site` as its root directory, which the Vercel Git integration publishes on push to `main`. The main hardkoded.com site rewrites `/defuddle-dotnet` to that project. `vercel.json` maps those paths back to the build output.
+`.github/workflows/docs.yml` only builds and checks this site. It runs on every pull request and on every push to `main`, and uploads the build as a workflow artifact. It does not deploy. Vercel is the host: a project at `defuddle-dotnet.vercel.app` with `docs-site` as its root directory, which the Vercel Git integration publishes on push to `main`. Other branches get no Vercel preview (`git.deploymentEnabled` in `vercel.json`). The main hardkoded.com site rewrites `/defuddle-dotnet` to that project. `vercel.json` maps those paths back to the build output.
