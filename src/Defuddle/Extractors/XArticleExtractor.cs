@@ -27,17 +27,37 @@ internal sealed class XArticleExtractor : BaseExtractor
     private const string CodeBlock = "[data-testid=\"markdown-code-block\"]";
 
     private static readonly Regex s_authorFromUrl = new(
-        @"/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})/(article|status)/[0-9]+"
+        @"/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})/(article|status)/[0-9]+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
     );
     private static readonly Regex s_authorFromOgTitle = new(
-        @"^(?:\([0-9]+\)\s+)?([^\n\r\u2028\u2029]+?)\s+on\s+X\s*:"
+        @"^(?:\([0-9]+\)\s+)?([^\n\r\u2028\u2029]+?)\s+on\s+X\s*:",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
     );
-    private static readonly Regex s_articleId = new(@"article/([0-9]+)");
-    private static readonly Regex s_languageClass = new(@"language-([A-Za-z0-9_]+)");
+    private static readonly Regex s_articleId = new(
+        @"article/([0-9]+)",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+    private static readonly Regex s_languageClass = new(
+        @"language-([A-Za-z0-9_]+)",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
 
     // The characters of the JavaScript \s class.
-    private static readonly Regex s_whitespace = new(@"[\s\uFEFF-[\u0085]]+");
-    private static readonly Regex s_nameParam = new(@"&name=[A-Za-z0-9_]+");
+    private static readonly Regex s_whitespace = new(
+        @"[\s\uFEFF-[\u0085]]+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+    private static readonly Regex s_nameParam = new(
+        @"&name=[A-Za-z0-9_]+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
 
     private readonly IElement? _articleContainer;
 

@@ -18,7 +18,7 @@ Open http://localhost:4321/defuddle-dotnet/ . That URL is the marketing page. Do
 
 ## Installation
 
-You need a project that targets `net10.0` or `netstandard2.0`. Run `dotnet add package Defuddle`.
+The package targets `net10.0` and `netstandard2.0`. Run `dotnet add package Defuddle`.
 
 ## Usage
 

@@ -6,8 +6,7 @@ using AngleSharp.Html.Parser;
 
 namespace Defuddle.Tests.RedditFeed;
 
-// "reddit feed fallback". The test of the shared cache needs a stub of the global fetch, which the port has no way to set.
-// A response carries no final URL here, so the login wall is told apart by its missing post.
+// "reddit feed fallback". A response carries no final URL here, so the login wall is told apart by its missing post.
 public sealed class RedditFeedFallbackTests
 {
     private const string LoginHtml =
@@ -143,6 +142,32 @@ public sealed class RedditFeedFallbackTests
 
         Assert.Contains("OLD_REDDIT_BODY", result.Content);
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task RepeatedExtractionIssuesOneRequestPerUrl()
+    {
+        // ParseAsync tries two finders and the CLI reparses with a bot UA, so the extractor is constructed up to four
+        // times for one user-facing parse. The cache only covers the default path.
+        var calls = new List<(string Url, DownloadRequest Request)>();
+        var fetch = RedditFetch("aaa004", calls, ("c1", "commenter_one", "MARKER"));
+
+        for (var i = 0; i < 4; i++)
+        {
+            var extractor = new RedditExtractor(
+                new HtmlParser().ParseDocument(
+                    "<html><body><shreddit-post></shreddit-post></body></html>"
+                ),
+                "https://www.reddit.com/r/testsub/comments/aaa004/a_post/",
+                null,
+                new ExtractorOptions { DefaultFetch = fetch }
+            );
+            var result = await extractor.ExtractAsync();
+            Assert.Contains("MARKER", result.Content);
+        }
+
+        Assert.Single(calls, c => c.Url.Contains(".rss"));
+        Assert.Single(calls, c => c.Url.Contains("old.reddit.com"));
     }
 
     [Fact]

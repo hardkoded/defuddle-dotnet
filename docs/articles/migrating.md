@@ -13,7 +13,14 @@ This package ports [defuddle](https://github.com/kepano/defuddle) 0.19.13. The b
 | `createMarkdownContent(html, url)` | `MarkdownConverter.CreateMarkdownContent(html, url)` |
 | `npx defuddle parse` | `defuddle parse`, from the `Defuddle.Cli` tool |
 
-There is one library package. The core, full, and Node.js bundles of upstream have no equivalent. The DOM is [AngleSharp](https://github.com/AngleSharp/AngleSharp) instead of the browser, linkedom, or JSDOM. The port has no converter between MathML and LaTeX, which upstream's full bundle has.
+There is one library package. The core, full, and Node.js bundles of upstream have no equivalent. The DOM is [AngleSharp](https://github.com/AngleSharp/AngleSharp) instead of the browser, linkedom, or JSDOM.
+
+## Differences
+
+- Math follows upstream's full bundle from MathML to LaTeX (a port of `mathml-to-latex`). The LaTeX to MathML converter, `temml`, is not ported, so LaTeX-only math stays LaTeX text.
+- AngleSharp runs no page scripts and computes no layout. Only inline styles and attributes show whether an element is hidden or small, and the YouTube extractor reads a transcript panel that is already in the HTML but cannot open one.
+- Without a page URL, relative links stay as written, as upstream.
+- HTML nested more than 512 levels deep is not processed: the content is the plain text of the page.
 
 ## Options
 

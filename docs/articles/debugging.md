@@ -31,13 +31,13 @@ Debug mode also keeps `class`, `id`, and `data-*` attributes that are normally s
 | `Removals` | Elements removed during processing. |
 | `Errors` | Errors caught and recovered from, such as a `ContentSelector` that cannot be parsed. |
 
-When every attempt fails, the response contains the whole page body and `ContentSelector` is empty.
+When every attempt fails, the response contains the whole page body and `ContentSelector` is empty. A page nested more than 512 levels deep is one such case: the content is then the plain text of the body.
 
 Each `DebugRemoval` has these properties:
 
 | Property | Description |
 | --- | --- |
-| `Step` | Pipeline step that removed the element, such as `removeLowScoring`, `removeBySelector`, or `removeHiddenElements`. |
+| `Step` | Pipeline step that removed the element: `removeHiddenElements`, `removeEyebrowLabel`, `removeBySelector`, `scoreAndRemove` (the step `RemoveLowScoring` controls), or `removeByContentPattern`. |
 | `Selector` | Selector or pattern that matched, for selector-based removal. |
 | `Reason` | Why the element was removed, such as `display:none`. |
 | `Text` | The start of the removed element's text. |

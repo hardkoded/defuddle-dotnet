@@ -37,7 +37,7 @@ The list follows upstream's [extractor registry](https://github.com/kepano/defud
 
 An extractor that fetches runs only through `ParseAsync` or `ParseHtmlAsync`. Requests go through `DefuddleOptions.HttpClient` when you set it. Set `UseAsync` to `false` to stop them.
 
-Some requests go to a third party. X article content that is not in the server-rendered HTML can be fetched from the [FxTwitter API](https://github.com/FixTweet/FxTwitter).
+Some requests go to a third party. For an X post or article that is not in the HTML, the X oEmbed extractor asks the [FxTwitter API](https://github.com/FixTweet/FxTwitter), and X's oEmbed endpoint if that gives nothing.
 
 <!-- snippet: extractor-result -->
 <a id='snippet-extractor-result'></a>
@@ -56,6 +56,10 @@ if (result.Variables?.TryGetValue("transcript", out var transcript) == true)
 ```
 <sup><a href='/examples/ArticleDocs/ResponseDocs.cs#L25-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-extractor-result' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+## Transcripts
+
+The YouTube and Bilibili extractors put the transcript in the content as HTML, and in `Variables["transcript"]` as lines of text with Markdown timestamps. The key is missing when no transcript was found. The YouTube extractor reads a transcript panel that is already in the HTML; it cannot click to open one.
 
 ## Replies
 

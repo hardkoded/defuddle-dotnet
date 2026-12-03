@@ -35,7 +35,7 @@ internal static class DefuddleMath
             {
                 return DefuddleMathMlToLatex.Convert(mathData!.Mathml);
             }
-            catch (FormatException)
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 // The MathML cannot be converted.
             }

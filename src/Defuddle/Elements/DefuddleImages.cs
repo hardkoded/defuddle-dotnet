@@ -929,7 +929,11 @@ internal static class DefuddleImages
         var lastIndex = 0;
         string? bestUrl = null;
         double bestSize = -1;
-        foreach (Match match in s_srcsetEntryPattern.Matches(trimmed))
+        foreach (
+            Match match in s_srcsetEntryPattern.Matches(
+                DefuddleDom.ThroughLastSrcsetDescriptor(trimmed)
+            )
+        )
         {
             var url = match.Groups[1].Value.TrimJs();
             if (lastIndex > 0)
@@ -1061,6 +1065,12 @@ internal static class DefuddleImages
 
         var div = doc.CreateElement("div");
         div.InnerHtml = html;
+        if (DefuddleDom.IsDeeperThan(div, DefuddleDom.MaxDepth))
+        {
+            fragment.AppendChild(doc.CreateTextNode(DefuddleDom.GetPlainText(div)));
+            return fragment;
+        }
+
         foreach (var child in div.ChildNodes.ToList())
         {
             fragment.AppendChild(child);

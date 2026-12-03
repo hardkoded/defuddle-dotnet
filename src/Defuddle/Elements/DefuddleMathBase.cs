@@ -706,7 +706,29 @@ internal static class DefuddleMathBase
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     private static string NormalizeMathGlyphs(string s) =>
-        s_invisibleMathChars.Replace(s.Normalize(NormalizationForm.FormKC), string.Empty);
+        s_invisibleMathChars.Replace(NormalizeCompatibility(s), string.Empty);
+
+    // NFKC as JavaScript applies it: a lone surrogate stays as it is. string.Normalize throws on one, and on U+FFFE.
+    private static string NormalizeCompatibility(string s)
+    {
+        var result = new StringBuilder(s.Length);
+        var start = 0;
+        for (var i = 0; i < s.Length; i++)
+        {
+            if (char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(s[i]) || s[i] == (char)0xFFFE)
+            {
+                result.Append(s.Substring(start, i - start).Normalize(NormalizationForm.FormKC));
+                result.Append(s[i]);
+                start = i + 1;
+            }
+        }
+
+        return result.Append(s.Substring(start).Normalize(NormalizationForm.FormKC)).ToString();
+    }
 
     private static IElement? DirectChild(IElement node, string tag)
     {

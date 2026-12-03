@@ -314,7 +314,11 @@ internal static class DefuddleMarkdown
     };
 
     /// <summary>Converts the HTML of the extracted content to markdown. Maps to <c>createMarkdownContent</c>.</summary>
-    public static string CreateMarkdownContent(string content)
+    public static string CreateMarkdownContent(string content) =>
+        CreateMarkdownContent(content, null);
+
+    // Tests pass a failing converter, as upstream tests do by mocking Turndown.
+    internal static string CreateMarkdownContent(string content, Func<string, string>? convert)
     {
         var turndownService = CreateService();
         try
@@ -322,7 +326,7 @@ internal static class DefuddleMarkdown
             // Strip <wbr> tags: word break hints that are invisible in browsers but would insert
             // unwanted spaces during the conversion.
             content = Wbr.Replace(content, string.Empty);
-            var markdown = turndownService.Turndown(content);
+            var markdown = convert?.Invoke(content) ?? turndownService.Turndown(content);
 
             // Remove the title from the beginning of the content if it exists.
             var titleMatch = TitleLine.Match(markdown);

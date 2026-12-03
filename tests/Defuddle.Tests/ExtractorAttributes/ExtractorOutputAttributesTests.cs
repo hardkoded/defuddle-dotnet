@@ -9,11 +9,11 @@ namespace Defuddle.Tests.ExtractorAttributes;
 /// <summary>Maps to <c>describe('extractor output attributes')</c> in <c>tests/extractor-attributes.test.ts</c>.</summary>
 public sealed class ExtractorOutputAttributesTests
 {
-    private const string GmailUrl = "https://mail.google.com/mail/u/0/#inbox/thread-f:1";
+    internal const string GmailUrl = "https://mail.google.com/mail/u/0/#inbox/thread-f:1";
 
     // A Gmail body as Outlook writes it: every paragraph is its own div repeating the sender's font stack, wrapped in
     // Gmail's own .im / .adM chrome classes.
-    private const string GmailHtml = """
+    internal const string GmailHtml = """
         <html>
         <head><title>Styled thread - jane@example.com - Gmail</title></head>
         <body>

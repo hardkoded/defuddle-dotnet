@@ -18,16 +18,38 @@ internal sealed class XOembedExtractor : BaseExtractor
 {
     private static readonly TimeSpan s_fetchTimeout = TimeSpan.FromMilliseconds(4000);
 
-    private static readonly Regex s_statusUrl = new(@"/(status|article)/[0-9]+");
-    private static readonly Regex s_fxTwitterUrl = new(
-        @"/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})/(status|article)/([0-9]+)"
+    private static readonly Regex s_statusUrl = new(
+        @"/(status|article)/[0-9]+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
     );
-    private static readonly Regex s_tag = new(@"<[^>]*>");
+    private static readonly Regex s_fxTwitterUrl = new(
+        @"/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})/(status|article)/([0-9]+)",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+    private static readonly Regex s_tag = new(
+        @"<[^>]*>",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
 
     // The characters of the JavaScript \s class.
-    private static readonly Regex s_whitespace = new(@"[\s\uFEFF-[\u0085]]+");
-    private static readonly Regex s_paragraphBreak = new(@"\n\n+");
-    private static readonly Regex s_codeFence = new(@"^```([A-Za-z0-9_]*)\n([\s\S]*?)\n?```\z");
+    private static readonly Regex s_whitespace = new(
+        @"[\s\uFEFF-[\u0085]]+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+    private static readonly Regex s_paragraphBreak = new(
+        @"\n\n+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+    private static readonly Regex s_codeFence = new(
+        @"^```([A-Za-z0-9_]*)\n([\s\S]*?)\n?```\z",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
 
     public XOembedExtractor(
         IDocument document,

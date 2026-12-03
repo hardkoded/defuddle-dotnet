@@ -137,7 +137,7 @@ internal sealed class C2WikiExtractor(
         return _pageTitle;
     }
 
-    private static string RenderPage(string text, string? date)
+    internal static string RenderPage(string text, string? date)
     {
         var body = Markup(text);
         var footer = string.IsNullOrEmpty(date)

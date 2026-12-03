@@ -38,6 +38,12 @@ internal sealed class ExtractorOptions
 
     /// <summary>Fetch function of async extractors. Falls back to a shared <see cref="System.Net.Http.HttpClient"/>.</summary>
     public DownloadFetch? Fetch { get; init; }
+
+    /// <summary>
+    /// Replaces the shared client when <see cref="Fetch"/> is not set, and keeps what depends on the default path, such as
+    /// request caches. Tests use it where upstream tests stub the global <c>fetch</c>.
+    /// </summary>
+    public DownloadFetch? DefaultFetch { get; init; }
 }
 
 /// <summary>Base class of the site extractors. Maps to <c>BaseExtractor</c> in <c>defuddle/src/extractors/_base.ts</c>.</summary>
@@ -65,7 +71,7 @@ internal abstract class BaseExtractor
     protected ExtractorOptions Options { get; }
 
     /// <summary>The fetch function async extractors use. Maps to the <c>fetch</c> getter.</summary>
-    protected DownloadFetch Fetch => Options.Fetch ?? Http.FetchWith(null);
+    protected DownloadFetch Fetch => Options.Fetch ?? Options.DefaultFetch ?? Http.FetchWith(null);
 
     public abstract bool CanExtract();
 
