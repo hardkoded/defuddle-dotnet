@@ -70,6 +70,9 @@ internal static class DefuddleImages
         ("srcset", ["data-srcset", "data-lazy-srcset"]),
     ];
 
+    // Separators like ", " repeat in ordinary captions; only longer text counts as a copy.
+    private const int MinRepeatedCaptionText = 10;
+
     private static readonly string[] s_captionSelectors =
     [
         "[class*=\"caption\"]",
@@ -371,19 +374,22 @@ internal static class DefuddleImages
                 }
             }
 
-            var imgElement = FindMainImage(el);
-            if (imgElement == null)
+            var images = FindMainImages(el);
+            if (images.Count == 0)
             {
                 return el;
             }
 
             var caption = FindCaption(el);
 
-            // Process the image element (might return the img itself or handle picture/source)
-            var processedImg = ProcessImageElement(imgElement, doc);
+            // Process the images (might return the img itself or handle picture/source)
+            var processedImages = images
+                .Select(image => KeepImageLink(image, ProcessImageElement(image, doc), el))
+                .ToList();
+
             if (caption != null && HasMeaningfulCaption(caption))
             {
-                var figure = CreateFigureWithCaption(processedImg, caption, doc);
+                var figure = CreateFigureWithCaption(processedImages, caption, doc);
 
                 // Remove the original caption element from its parent
                 // to prevent duplication, as the span itself might remain.
@@ -391,8 +397,8 @@ internal static class DefuddleImages
                 return figure; // Replace the span (or its content) with the figure
             }
 
-            // No meaningful caption, return just the processed image.
-            return processedImg;
+            // No meaningful caption: a single image replaces the span, several stay in it.
+            return processedImages.Count == 1 ? processedImages[0] : el;
         }
         catch (Exception ex) when (ex is DomException or InvalidOperationException)
         {
@@ -405,34 +411,24 @@ internal static class DefuddleImages
     {
         try
         {
-            if (!ContainsImage(el))
+            // A gallery's own figures are standardized one by one.
+            if (!ContainsImage(el) || el.QuerySelector("figure") != null)
             {
                 return el;
             }
 
-            var imgElement = FindMainImage(el); // Initial find (might be picture)
-            if (imgElement == null)
-            {
-                return el;
-            }
-
-            // Note: Previous rules might have processed the image inside 'el'.
+            var images = FindMainImages(el);
             var caption = FindCaption(el);
-            if (caption != null && HasMeaningfulCaption(caption))
+            if (images.Count == 0 || caption == null || !HasMeaningfulCaption(caption))
             {
-                // Find the *current* image element inside 'el' again.
-                // It might have been modified (e.g., picture rule -> img)
-                var currentImg = FindMainImage(el);
-
-                // Fallback: process the initially found element.
-                // The helper clones the image before appending.
-                var imageToAdd = currentImg ?? ProcessImageElement(imgElement, doc);
-                return CreateFigureWithCaption(imageToAdd, caption, doc);
+                return el;
             }
 
-            // No meaningful caption found. Return the original element 'el'.
-            // Preceding rules should have processed the image content *within* 'el'.
-            return el;
+            return CreateFigureWithCaption(
+                images.Select(image => KeepImageLink(image, image, el)).ToList(),
+                caption,
+                doc
+            );
         }
         catch (Exception ex) when (ex is DomException or InvalidOperationException)
         {
@@ -441,17 +437,34 @@ internal static class DefuddleImages
         }
     }
 
-    // Creates a standard <figure> element containing an image and a caption.
+    // Wraps the image in a copy of the link it had inside the container, so rebuilding a figure keeps linked images linked.
+    private static IElement KeepImageLink(IElement original, IElement image, IElement container)
+    {
+        var link = original.Closest("a");
+        if (link == null || ReferenceEquals(link, container) || !container.Contains(link))
+        {
+            return image;
+        }
+
+        var copy = (IElement)link.Clone(false);
+        copy.AppendChild(image.Clone(true));
+        return copy;
+    }
+
+    // Creates a standard <figure> element containing images and a caption.
     private static IElement CreateFigureWithCaption(
-        IElement imageElement,
+        IReadOnlyList<IElement> images,
         IElement captionElement,
         IDocument doc
     )
     {
         var figure = doc.CreateElement("figure");
 
-        // Append a clone of the image element to prevent side effects
-        figure.AppendChild(imageElement.Clone(true));
+        // Append clones of the images to prevent side effects
+        foreach (var image in images)
+        {
+            figure.AppendChild(image.Clone(true));
+        }
 
         // Add caption
         var figcaption = doc.CreateElement("figcaption");
@@ -529,78 +542,37 @@ internal static class DefuddleImages
         return tagName is "img" or "video" or "picture" or "source";
     }
 
-    // Find the main image element in a container
-    private static IElement? FindMainImage(IElement element)
+    // Finds the content images in a container, in document order. A <picture> counts as one image, and placeholders are
+    // skipped.
+    private static List<IElement> FindMainImages(IElement element)
     {
-        // If element itself is an image, return it
         if (IsImageElement(element))
         {
-            return element;
+            return [element];
         }
 
-        // Look for picture elements first - they often contain the highest quality images
-        var pictureElements = element.QuerySelectorAll("picture");
-        if (pictureElements.Length > 0)
+        var images = element
+            .QuerySelectorAll("picture, img")
+            .Where(node =>
+                node.TagName.ToLowerInvariant() == "picture"
+                || (node.Closest("picture") == null && !IsPlaceholderImage(node))
+            )
+            .ToList();
+        if (images.Count > 0)
         {
-            // For picture elements, we want to return the picture itself
-            // so we can process all its sources
-            return pictureElements[0];
+            return images;
         }
 
-        // Look for img elements next, but skip placeholder images
-        var imgElements = element.QuerySelectorAll("img");
-        var filteredImgElements = new List<IElement>();
-        foreach (var img in imgElements)
-        {
-            // Skip placeholder images (SVG data URLs, empty alt, etc.)
-            var src = img.GetAttribute("src") ?? string.Empty;
-            var alt = img.GetAttribute("alt") ?? string.Empty;
+        var fallback = element.QuerySelector("video")
+            ?? element.QuerySelector("source")
+            ?? element.QuerySelector("img, picture, source, video");
+        return fallback != null ? [fallback] : [];
+    }
 
-            // Skip SVG data URLs (placeholders)
-            if (IsSvgDataUrl(src))
-            {
-                continue;
-            }
-
-            // Skip base64 placeholder images
-            if (IsBase64Placeholder(src))
-            {
-                continue;
-            }
-
-            // Skip empty alt text (often indicates decorative images)
-            // But only if we have other images with alt text
-            if (alt.TrimJs().Length == 0 && imgElements.Length > 1)
-            {
-                continue;
-            }
-
-            filteredImgElements.Add(img);
-        }
-
-        if (filteredImgElements.Count > 0)
-        {
-            return filteredImgElements[0];
-        }
-
-        // Look for video elements next
-        var videoElements = element.QuerySelectorAll("video");
-        if (videoElements.Length > 0)
-        {
-            return videoElements[0];
-        }
-
-        // Look for any source elements as a last resort
-        var anySourceElements = element.QuerySelectorAll("source");
-        if (anySourceElements.Length > 0)
-        {
-            return anySourceElements[0];
-        }
-
-        // If we still haven't found an image, try a more aggressive search
-        // This helps with deeply nested structures like Medium articles
-        var allImages = element.QuerySelectorAll("img, picture, source, video");
-        return allImages.Length > 0 ? allImages[0] : null;
+    private static bool IsPlaceholderImage(IElement img)
+    {
+        var src = img.GetAttribute("src") ?? string.Empty;
+        return IsSvgDataUrl(src) || IsBase64Placeholder(src);
     }
 
     // Find caption in an element
@@ -735,15 +707,24 @@ internal static class DefuddleImages
         // Get all text nodes and elements with text content
         var textNodes = new List<string>();
         var processedTexts = new HashSet<string>(StringComparer.Ordinal);
+        var repeatsText = false;
 
         void ProcessNode(INode node)
         {
             if (node.NodeType == NodeType.Text)
             {
                 var text = (node.TextContent ?? string.Empty).TrimJs();
-                if (text.Length > 0 && processedTexts.Add(text))
+                if (processedTexts.Contains(text))
+                {
+                    repeatsText = true;
+                }
+                else if (text.Length > 0)
                 {
                     textNodes.Add(text);
+                    if (text.Length >= MinRepeatedCaptionText)
+                    {
+                        processedTexts.Add(text);
+                    }
                 }
             }
             else if (node.NodeType == NodeType.Element)
@@ -760,6 +741,13 @@ internal static class DefuddleImages
         foreach (var child in caption.ChildNodes)
         {
             ProcessNode(child);
+        }
+
+        // Keep the caption's markup (links, emphasis, citations) unless it repeats text or holds images, which the
+        // text-only version leaves out.
+        if (!repeatsText && caption.QuerySelector("img, picture, video, figure") == null)
+        {
+            return caption.InnerHtml.TrimJs();
         }
 
         // If we found unique text nodes, use them

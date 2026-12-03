@@ -293,7 +293,7 @@ internal static class DefuddleCode
         // copy/run buttons).
         if (codeContent.Length == 0 && cmContent != null)
         {
-            codeContent = ExtractStructuredText(cmContent);
+            codeContent = ExtractStructuredText(cmContent, []);
         }
         else if (codeContent.Length == 0)
         {
@@ -320,7 +320,7 @@ internal static class DefuddleCode
                 }
             }
 
-            codeContent = ExtractStructuredText(extractTarget);
+            codeContent = ExtractStructuredText(extractTarget, []);
         }
 
         // Clean up the content
@@ -548,19 +548,31 @@ internal static class DefuddleCode
         return string.Empty;
     }
 
-    // Recursively extract text content while preserving structure
-    private static string ExtractStructuredText(INode element, IElement? previousElement = null)
+    // Recursively extract text content while preserving structure. parentHasLines caches the descendant checks so that
+    // whitespace between table rows does not trigger a full parent subtree scan for every row.
+    private static string ExtractStructuredText(
+        INode element,
+        Dictionary<IElement, bool> parentHasLines,
+        IElement? previousElement = null
+    )
     {
         if (element.NodeType == NodeType.Text)
         {
             // Skip whitespace-only text nodes between line spans (e.g. rehype-pretty-code / Shiki), since line
             // handling already appends a newline per line.
-            if (
-                element.ParentElement?.QuerySelector("[data-line], .line") != null
-                && element.TextContent.Trim().Length == 0
-            )
+            var parent = element.ParentElement;
+            if (parent != null && element.TextContent.TrimJs().Length == 0)
             {
-                return string.Empty;
+                if (!parentHasLines.TryGetValue(parent, out var hasLines))
+                {
+                    hasLines = parent.QuerySelector("[data-line], .line") != null;
+                    parentHasLines[parent] = hasLines;
+                }
+
+                if (hasLines)
+                {
+                    return string.Empty;
+                }
             }
 
             return element.TextContent;
@@ -634,7 +646,7 @@ internal static class DefuddleCode
             if (s_digits.IsMatch(gutter))
             {
                 return s_trailingNewline.Replace(
-                        ExtractStructuredText(el.Children[1]),
+                        ExtractStructuredText(el.Children[1], parentHasLines),
                         string.Empty
                     ) + "\n";
             }
@@ -666,7 +678,7 @@ internal static class DefuddleCode
                 {
                     if (!lineNumber.Contains(node))
                     {
-                        lineText.Append(ExtractStructuredText(node, previousChild));
+                        lineText.Append(ExtractStructuredText(node, parentHasLines, previousChild));
                     }
 
                     if (node is IElement nodeElement)
@@ -687,7 +699,7 @@ internal static class DefuddleCode
         IElement? previous = null;
         foreach (var child in el.ChildNodes)
         {
-            text.Append(ExtractStructuredText(child, previous));
+            text.Append(ExtractStructuredText(child, parentHasLines, previous));
             if (child is IElement childElement)
             {
                 previous = childElement;
@@ -729,5 +741,7 @@ internal static class DefuddleCode
 internal sealed record ElementStandardizationRule(
     string Selector,
     string Element,
-    Func<IElement, IDocument, IElement> Transform
+    Func<IElement, IDocument, IElement> Transform,
+    // Cheap querySelector guard: the rule is skipped when this selector matches nothing.
+    string? FastCheck = null
 );

@@ -257,13 +257,16 @@ internal static class DefuddleFootnotes
 
         private readonly List<IElement> _pendingRemovals = [];
 
+        // References already pointing at a collected footnote, so matching must skip them.
+        private readonly HashSet<IElement> _createdRefs = [];
+
         public void StandardizeFootnotes(IElement element)
         {
             var sidenotes = CollectInlineSidenotes(element);
-            var footnotes = CollectHiddenAsideFootnotes(element);
-            MergeFootnotes(footnotes, CollectFootnotes(element));
-            MergeFootnotes(footnotes, CollectSidenotesColumn(element));
-            MergeFootnotes(footnotes, CollectAsideFootnotes(element));
+            var footnotes = CollectHiddenAsideFootnotes(element, NextFootnoteNumber(sidenotes));
+            MergeFootnotes(footnotes, CollectFootnotes(element), sidenotes);
+            MergeFootnotes(footnotes, CollectSidenotesColumn(element), sidenotes);
+            MergeFootnotes(footnotes, CollectAsideFootnotes(element), sidenotes);
 
             var footnoteInlineReferences = element
                 .QuerySelectorAll(DefuddleConstants.FootnoteInlineReferencesJoined)
@@ -282,6 +285,11 @@ internal static class DefuddleFootnotes
             foreach (var el in footnoteInlineReferences)
             {
                 if (el.Parent is null)
+                {
+                    continue;
+                }
+
+                if (el.Closest("sup") is { } closestSup && _createdRefs.Contains(closestSup))
                 {
                     continue;
                 }
@@ -531,6 +539,8 @@ internal static class DefuddleFootnotes
                 allFootnotes[num] = data;
             }
 
+            CollectLatexmlFootnotes(element, allFootnotes);
+
             foreach (var (number, data) in allFootnotes)
             {
                 orderedList.AppendChild(CreateFootnoteItem(number, data.Content, data.Refs));
@@ -636,17 +646,92 @@ internal static class DefuddleFootnotes
         private static string MakeRefId(string footnoteNumber, int refsLength) =>
             refsLength > 0 ? $"fnref:{footnoteNumber}-{refsLength + 1}" : $"fnref:{footnoteNumber}";
 
+        private static int NextFootnoteNumber(
+            params SortedDictionary<int, FootnoteData>[] collections
+        ) =>
+            Math.Max(
+                0,
+                collections.SelectMany(collection => collection.Keys).DefaultIfEmpty(0).Max()
+            ) + 1;
+
+        // Each collector numbers from 1, so a footnote whose number is taken moves to the end. One already collected under
+        // the same id is a duplicate.
         private static void MergeFootnotes(
             SortedDictionary<int, FootnoteData> target,
-            SortedDictionary<int, FootnoteData> source
+            SortedDictionary<int, FootnoteData> source,
+            SortedDictionary<int, FootnoteData> reserved
         )
         {
+            var ids = new HashSet<string>(
+                target.Values.Select(data => data.OriginalId.ToLowerInvariant())
+            );
             foreach (var (num, data) in source)
             {
-                if (!target.ContainsKey(num))
+                var id = data.OriginalId.ToLowerInvariant();
+                if (ids.Contains(id))
                 {
-                    target[num] = data;
+                    continue;
                 }
+
+                var n = num;
+                if (target.ContainsKey(n) || reserved.ContainsKey(n))
+                {
+                    n = NextFootnoteNumber(target, reserved);
+                }
+
+                target[n] = data;
+                ids.Add(id);
+            }
+        }
+
+        // LaTeXML (arXiv) keeps each footnote body in a hidden span.ltx_note_outer next to its marker. Replace each note
+        // with a reference to its body.
+        private void CollectLatexmlFootnotes(
+            IElement element,
+            SortedDictionary<int, FootnoteData> footnotes
+        )
+        {
+            var footnoteCount = NextFootnoteNumber(footnotes);
+
+            // LaTeXML gives each repeated \footnotemark its own id, so match repeats by mark and text
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (
+                var note in element.QuerySelectorAll("span.ltx_note.ltx_role_footnote").ToList()
+            )
+            {
+                if (note.QuerySelector(".ltx_note_content")?.Clone(true) is not IElement content)
+                {
+                    continue;
+                }
+
+                foreach (
+                    var label in content.QuerySelectorAll(".ltx_note_mark, .ltx_tag_note").ToList()
+                )
+                {
+                    label.Remove();
+                }
+
+                TrimLeadingWhitespace(content);
+
+                var mark = note.QuerySelector(".ltx_note_mark")?.TextContent.TrimJs()
+                    ?? string.Empty;
+                var key = $"{mark}\n{content.TextContent.TrimJs()}";
+                if (seen.TryGetValue(key, out var existing))
+                {
+                    var existingNumber = existing.ToString(CultureInfo.InvariantCulture);
+                    var refId = MakeRefId(existingNumber, footnotes[existing].Refs.Count);
+                    footnotes[existing].Refs.Add(refId);
+                    note.ReplaceWith(CreateFootnoteReference(existingNumber, refId));
+                    continue;
+                }
+
+                seen[key] = footnoteCount;
+                var number = footnoteCount.ToString(CultureInfo.InvariantCulture);
+                var data = new FootnoteData(content, note.Id ?? string.Empty);
+                data.Refs.Add($"fnref:{number}");
+                footnotes[footnoteCount] = data;
+                note.ReplaceWith(CreateFootnoteReference(number, $"fnref:{number}"));
+                footnoteCount++;
             }
         }
 
@@ -1171,6 +1256,7 @@ internal static class DefuddleFootnotes
         private IElement CreateFootnoteReference(string footnoteNumber, string refId)
         {
             var sup = doc.CreateElement("sup");
+            _createdRefs.Add(sup);
             sup.Id = refId;
             var link = doc.CreateElement("a");
             link.SetAttribute("href", $"#fn:{footnoteNumber}");
@@ -2338,7 +2424,10 @@ internal static class DefuddleFootnotes
         // Hidden aside footnotes linked by data-definition attribute
         // Pattern: <span data-definition="id"><a href="#">*</a></span>
         //          <aside style="display:none" id="id">content</aside>
-        private SortedDictionary<int, FootnoteData> CollectHiddenAsideFootnotes(IElement element)
+        private SortedDictionary<int, FootnoteData> CollectHiddenAsideFootnotes(
+            IElement element,
+            int firstNumber
+        )
         {
             var footnotes = new SortedDictionary<int, FootnoteData>();
             var refs = element.QuerySelectorAll("span[data-definition]").ToList();
@@ -2353,7 +2442,7 @@ internal static class DefuddleFootnotes
                 asideMap[aside.Id ?? string.Empty] = aside;
             }
 
-            var footnoteCount = 1;
+            var footnoteCount = firstNumber;
             foreach (var reference in refs)
             {
                 var defId = reference.GetAttribute("data-definition");
