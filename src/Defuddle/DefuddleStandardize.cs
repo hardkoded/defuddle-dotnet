@@ -2115,16 +2115,23 @@ internal static class DefuddleStandardize
             );
         }
 
-        // Replaces the element with its children
-        static void ReplaceWithChildren(IElement el, IDocument doc)
+        // Replaces the element with its children (el.replaceWith(...el.childNodes)). AngleSharp is slow at appending to a
+        // DocumentFragment (the cost grows faster than linearly in the siblings already moved), and a page with thousands of
+        // sibling wrappers would take minutes. The children go straight before the element instead. The result is the same.
+        static void ReplaceWithChildren(IElement el)
         {
-            var fragment = doc.CreateDocumentFragment();
-            while (el.FirstChild != null)
+            var parent = el.Parent;
+            if (parent == null)
             {
-                fragment.AppendChild(el.FirstChild);
+                return;
             }
 
-            ReplaceWith(el, fragment);
+            while (el.FirstChild is { } child)
+            {
+                parent.InsertBefore(child, el);
+            }
+
+            parent.RemoveChild(el);
         }
 
         // Processes a single element
@@ -2162,7 +2169,7 @@ internal static class DefuddleStandardize
                     );
                 if (hasOnlyBlockElements)
                 {
-                    ReplaceWithChildren(el, doc);
+                    ReplaceWithChildren(el);
                     return true;
                 }
             }
@@ -2170,7 +2177,7 @@ internal static class DefuddleStandardize
             // Case 3: Wrapper element - merge up aggressively
             if (!HasDirectInlineContent(el))
             {
-                ReplaceWithChildren(el, doc);
+                ReplaceWithChildren(el);
                 return true;
             }
 
@@ -2298,7 +2305,7 @@ internal static class DefuddleStandardize
                 // Unwrap if it only contains paragraphs OR is a non-preserved wrapper element
                 if (onlyParagraphs || (!ShouldPreserveElement(el) && !HasDirectInlineContent(el)))
                 {
-                    ReplaceWithChildren(el, doc);
+                    ReplaceWithChildren(el);
                     modified = true;
                 }
             }
