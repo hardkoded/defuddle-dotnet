@@ -116,13 +116,13 @@ internal sealed class GrokExtractor : ConversationExtractor
                 content = ProcessFootnotes(content);
             }
 
-            if (content.Trim().Length > 0)
+            if (content.TrimJs().Length > 0)
             {
                 messages.Add(
                     new ConversationMessage
                     {
                         Author = author,
-                        Content = content.Trim(),
+                        Content = content.TrimJs(),
                         Metadata = new Dictionary<string, string> { ["role"] = role },
                     }
                 );
@@ -151,7 +151,7 @@ internal sealed class GrokExtractor : ConversationExtractor
     private string GetTitle()
     {
         // Try to get the page title first (more reliable)
-        var pageTitle = Document.Title?.Trim();
+        var pageTitle = Document.Title?.TrimJs();
         if (
             !string.IsNullOrEmpty(pageTitle)
             && pageTitle != "Grok"
@@ -159,7 +159,7 @@ internal sealed class GrokExtractor : ConversationExtractor
         )
         {
             // Remove ' - Grok' suffix if present
-            return s_grokSuffix.Replace(pageTitle, string.Empty).Trim();
+            return s_grokSuffix.Replace(pageTitle, string.Empty).TrimJs();
         }
 
         // Fallback: Find the first user message bubble and use its text content
@@ -168,7 +168,7 @@ internal sealed class GrokExtractor : ConversationExtractor
         var messageBubble = firstUserContainer?.QuerySelector(".message-bubble");
         if (messageBubble != null)
         {
-            var text = messageBubble.TextContent?.Trim() ?? string.Empty;
+            var text = messageBubble.TextContent?.TrimJs() ?? string.Empty;
 
             // Truncate to first 50 characters if longer
             return text.Length > 50 ? text.Substring(0, 50) + "..." : text;
@@ -199,8 +199,9 @@ internal sealed class GrokExtractor : ConversationExtractor
                 // Create a new footnote if URL doesn't exist
                 _footnoteCounter++;
                 footnoteIndex = _footnoteCounter;
-                var shown = Uri.TryCreate(url, UriKind.Absolute, out var parsed)
-                    ? s_www.Replace(parsed.IdnHost, string.Empty)
+                // Keeps the full URL as the link text if it does not parse
+                var shown = TryGetHostname(url, out var hostname)
+                    ? s_www.Replace(hostname, string.Empty)
                     : url;
                 _footnotes.Add(
                     new ConversationFootnote

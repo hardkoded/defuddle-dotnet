@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Darío Kondratiuk
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AngleSharp.Dom;
@@ -32,18 +33,11 @@ internal sealed class BbcodeDataExtractor(
         var headline = GetString(body["headline"]);
         var title = headline.Length > 0 ? headline : GetString(eventData?["event_name"]);
         var published = "";
-        if (
-            body["posttime"] is JsonValue postTime
-            && postTime.TryGetValue<double>(out var seconds)
-            && seconds != 0
-        )
+        if (TryGetPostTime(body["posttime"], out var seconds) && seconds != 0)
         {
             published = DateTimeOffset
                 .FromUnixTimeMilliseconds((long)(seconds * 1000))
-                .UtcDateTime.ToString(
-                    "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
-                    System.Globalization.CultureInfo.InvariantCulture
-                );
+                .UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
         }
 
         return new ExtractorResult
@@ -58,6 +52,22 @@ internal sealed class BbcodeDataExtractor(
                 ["published"] = published,
             },
         };
+    }
+
+    // posttime * 1000 converts a numeric string too.
+    private static bool TryGetPostTime(JsonNode? node, out double seconds)
+    {
+        seconds = 0;
+        return node is JsonValue value
+            && (
+                value.TryGetValue(out seconds)
+                || double.TryParse(
+                    GetString(value),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out seconds
+                )
+            );
     }
 
     private static JsonObject? GetBody(JsonObject? eventData) =>

@@ -24,22 +24,22 @@ internal sealed class MediumExtractor : BaseExtractor
     ];
 
     private static readonly Regex s_dateText = new(
-        @"^\w{3}\s+\d{1,2},\s+\d{4}",
-        RegexOptions.ECMAScript,
+        @"^[A-Za-z0-9_]{3}\s+[0-9]{1,2},\s+[0-9]{4}",
+        RegexOptions.None,
         s_timeout
     );
     private static readonly Regex s_agoText = new(
-        @"^·\s*\d+\s*\w+\s*ago\z",
-        RegexOptions.ECMAScript,
+        @"^·\s*[0-9]+\s*[A-Za-z0-9_]+\s*ago\z",
+        RegexOptions.None,
         s_timeout
     );
     private static readonly Regex s_readTime = new(
-        @"^·?\s*\d+\s*min\s*read\z",
-        RegexOptions.ECMAScript,
+        @"^·?\s*[0-9]+\s*min\s*read\z",
+        RegexOptions.None,
         s_timeout
     );
-    private static readonly Regex s_noise = new(@"^[\d\W]+\z", RegexOptions.ECMAScript, s_timeout);
-    private static readonly Regex s_whitespace = new(@"\s+", RegexOptions.ECMAScript, s_timeout);
+    private static readonly Regex s_noise = new(@"^[^A-Za-z_]+\z", RegexOptions.None, s_timeout);
+    private static readonly Regex s_whitespace = new(@"\s+", RegexOptions.None, s_timeout);
 
     private readonly IElement? _article;
 

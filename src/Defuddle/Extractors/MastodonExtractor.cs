@@ -84,7 +84,7 @@ internal sealed class MastodonExtractor : BaseExtractor
         foreach (var status in _replyStatuses)
         {
             var handle = GetFullHandle(status).Split('@')[0];
-            if (!threadEnded && handle == mainHandle)
+            if (!threadEnded && mainHandle.Length > 0 && handle == mainHandle)
             {
                 threadItems.Add(status);
             }
@@ -139,7 +139,7 @@ internal sealed class MastodonExtractor : BaseExtractor
 
     private static string GetFullHandle(IElement container)
     {
-        var text = container.QuerySelector(".display-name__account")?.TextContent.Trim()
+        var text = container.QuerySelector(".display-name__account")?.TextContent.TrimJs()
             ?? string.Empty;
         return text.StartsWith("@", StringComparison.Ordinal) ? text.Substring(1) : text;
     }
@@ -154,7 +154,7 @@ internal sealed class MastodonExtractor : BaseExtractor
 
         var clone = (IElement)name.Clone(true);
         ReplaceEmojiImages(clone);
-        return clone.TextContent.Trim();
+        return clone.TextContent.TrimJs();
     }
 
     private static string ToIsoDate(string value) =>
@@ -225,7 +225,7 @@ internal sealed class MastodonExtractor : BaseExtractor
             return string.Empty;
         }
 
-        var text = textEl.TextContent.Trim();
+        var text = textEl.TextContent.TrimJs();
         return s_whitespace.Replace(text.Length > 140 ? text.Substring(0, 140) : text, " ");
     }
 
@@ -278,7 +278,7 @@ internal sealed class MastodonExtractor : BaseExtractor
         }
 
         var html = clone.InnerHtml;
-        return (html.Length > 0 ? html : clone.TextContent).Trim();
+        return (html.Length > 0 ? html : clone.TextContent).TrimJs();
     }
 
     /// <summary>Replace emoji <c>&lt;img&gt;</c> tags with their alt text (Unicode emoji or :shortcode:).</summary>
@@ -331,8 +331,8 @@ internal sealed class MastodonExtractor : BaseExtractor
         }
 
         var href = card.GetAttribute("href") ?? string.Empty;
-        var title = card.QuerySelector(".status-card__title")?.TextContent.Trim() ?? string.Empty;
-        var description = card.QuerySelector(".status-card__description")?.TextContent.Trim()
+        var title = card.QuerySelector(".status-card__title")?.TextContent.TrimJs() ?? string.Empty;
+        var description = card.QuerySelector(".status-card__description")?.TextContent.TrimJs()
             ?? string.Empty;
         var img = card.QuerySelector(".status-card__image-image");
 

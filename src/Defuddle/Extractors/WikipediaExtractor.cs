@@ -18,7 +18,7 @@ internal sealed class WikipediaExtractor(
 {
     private static readonly Regex s_titleSuffix = new(
         @"\s*[-–—]\s*Wikipedia\s*\z",
-        RegexOptions.ECMAScript,
+        RegexOptions.None,
         TimeSpan.FromSeconds(2)
     );
 

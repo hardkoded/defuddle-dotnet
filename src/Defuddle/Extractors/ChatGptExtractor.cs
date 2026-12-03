@@ -73,7 +73,7 @@ internal sealed class ChatGPTExtractor : ConversationExtractor
             // Get the localized author text from the sr-only heading and clean it
             var authorElement = turn.QuerySelector("h4.sr-only, h5.sr-only, h6.sr-only");
             var authorText = s_trailingColon.Replace(
-                (authorElement?.TextContent ?? string.Empty).Trim(),
+                (authorElement?.TextContent ?? string.Empty).TrimJs(),
                 string.Empty
             );
 
@@ -102,7 +102,7 @@ internal sealed class ChatGPTExtractor : ConversationExtractor
                 "\n",
                 contentHtmlParts.Count > 0 ? contentHtmlParts : [turn.InnerHtml]
             );
-            messageContent = messageContent.Replace("​", string.Empty);
+            messageContent = messageContent.Replace("\u200B", string.Empty);
 
             // Remove specific elements from the message content
             var tempDiv = Document.CreateElement("div");
@@ -133,7 +133,7 @@ internal sealed class ChatGPTExtractor : ConversationExtractor
                 new ConversationMessage
                 {
                     Author = authorText,
-                    Content = messageContent.Trim(),
+                    Content = messageContent.TrimJs(),
                     Metadata = new Dictionary<string, string>
                     {
                         ["role"] = currentAuthorRole.Length > 0 ? currentAuthorRole : "unknown",
@@ -188,13 +188,13 @@ internal sealed class ChatGPTExtractor : ConversationExtractor
         var fragmentText = string.Empty;
         try
         {
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed))
+            if (!TryGetHostname(url, out var hostname))
             {
                 throw new UriFormatException(url);
             }
 
             // Extract domain without www.
-            domain = s_www.Replace(parsed.IdnHost, string.Empty);
+            domain = s_www.Replace(hostname, string.Empty);
 
             // Extract and decode the fragment text if it exists
             var hashParts = url.Split(["#:~:text="], StringSplitOptions.None);
@@ -203,13 +203,13 @@ internal sealed class ChatGPTExtractor : ConversationExtractor
                 fragmentText = DecodeUriComponent(hashParts[1]);
                 fragmentText = fragmentText.Replace("%2C", ",");
                 var parts = fragmentText.Split(',');
-                if (parts.Length > 1 && parts[0].Trim().Length > 0)
+                if (parts.Length > 1 && parts[0].TrimJs().Length > 0)
                 {
-                    fragmentText = $" — {parts[0].Trim()}...";
+                    fragmentText = $" — {parts[0].TrimJs()}...";
                 }
-                else if (parts[0].Trim().Length > 0)
+                else if (parts[0].TrimJs().Length > 0)
                 {
-                    fragmentText = $" — {fragmentText.Trim()}";
+                    fragmentText = $" — {fragmentText.TrimJs()}";
                 }
                 else
                 {
@@ -293,7 +293,7 @@ internal sealed class ChatGPTExtractor : ConversationExtractor
     private string GetTitle()
     {
         // Try to get the page title first
-        var pageTitle = Document.Title?.Trim();
+        var pageTitle = Document.Title?.TrimJs();
         if (!string.IsNullOrEmpty(pageTitle) && pageTitle != "ChatGPT")
         {
             return pageTitle!;

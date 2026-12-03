@@ -21,7 +21,6 @@ internal sealed class BilibiliExtractor(
     private const double TranscriptGroupGapSeconds = 20;
     private const double TranscriptMaxGroupSeconds = 30;
     private const int TranscriptCacheLimit = 300;
-    private const string UserAgent = "Mozilla/5.0 (compatible; Defuddle/1.0)";
     private static readonly TimeSpan s_fetchTimeout = TimeSpan.FromMilliseconds(4000);
     private static readonly TimeSpan s_regexTimeout = TimeSpan.FromSeconds(2);
 
@@ -31,9 +30,9 @@ internal sealed class BilibiliExtractor(
         s_regexTimeout
     );
 
-    // The cache is shared by all extractors, so it is guarded by a lock. A null entry is a transcript that was looked up and not found.
+    // The cache is shared by all extractors, so it is guarded by a lock. It holds only transcripts that were found.
     private static readonly object s_transcriptCacheLock = new();
-    private static readonly Dictionary<string, TranscriptData?> s_transcriptCache = [];
+    private static readonly Dictionary<string, TranscriptData> s_transcriptCache = [];
     private static readonly Queue<string> s_transcriptCacheKeys = new();
 
     private string? _bvid;
@@ -92,7 +91,9 @@ internal sealed class BilibiliExtractor(
                         cancellationToken
                     )
                     .ConfigureAwait(false);
-                if (cacheKey.Length > 0)
+                // Only cache successes. A failed lookup is often transient
+                // (the player API sometimes returns no subtitle tracks).
+                if (cacheKey.Length > 0 && transcript != null)
                 {
                     SetCachedTranscript(cacheKey, transcript);
                 }
@@ -110,7 +111,7 @@ internal sealed class BilibiliExtractor(
         }
     }
 
-    private static void SetCachedTranscript(string key, TranscriptData? transcript)
+    private static void SetCachedTranscript(string key, TranscriptData transcript)
     {
         lock (s_transcriptCacheLock)
         {
@@ -158,15 +159,25 @@ internal sealed class BilibiliExtractor(
             foreach (var pair in uri.Query.TrimStart('?').Split('&'))
             {
                 var separator = pair.IndexOf('=');
-                if (separator > 0 && pair.Substring(0, separator) == "p")
+                if ((separator < 0 ? pair : pair.Substring(0, separator)) == "p")
                 {
-                    raw = Uri.UnescapeDataString(pair.Substring(separator + 1).Replace('+', ' '));
+                    var value = separator < 0 ? string.Empty : pair.Substring(separator + 1);
+                    if (value.Length > 0)
+                    {
+                        raw = Uri.UnescapeDataString(value.Replace('+', ' '));
+                    }
+
                     break;
                 }
             }
 
             // parseInt reads the leading digits and ignores the rest.
-            var digits = Regex.Match(raw.Trim(), @"^[+-]?\d+", RegexOptions.None, s_regexTimeout);
+            var digits = Regex.Match(
+                raw.Trim(),
+                @"^[+-]?[0-9]+",
+                RegexOptions.None,
+                s_regexTimeout
+            );
             return
                 digits.Success
                 && int.TryParse(
@@ -210,7 +221,7 @@ internal sealed class BilibiliExtractor(
             Str(view?["title"]) is { Length: > 0 } viewTitle ? viewTitle
             : Document.Title is { Length: > 0 } documentTitle ? documentTitle
             : string.Empty;
-        var author = Str(view?["owner"]?["name"]) ?? string.Empty;
+        var author = Str(Get(Get(view, "owner"), "name")) ?? string.Empty;
         var desc = Str(view?["desc"]) ?? string.Empty;
         var description = (desc.Length <= 200 ? desc : desc.Substring(0, 200)).Trim();
         var image = Str(view?["pic"]) ?? string.Empty;
@@ -403,6 +414,8 @@ internal sealed class BilibiliExtractor(
                     UriKind.Absolute,
                     out var parsed
                 )
+                // A rooted path is not a URL, but System.Uri reads it as a file path on Unix.
+                && (!parsed.IsFile || input.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
             )
             {
                 return $"{parsed.Host.ToLowerInvariant()}{parsed.AbsolutePath}";
@@ -447,17 +460,17 @@ internal sealed class BilibiliExtractor(
     {
         var headers = new HeaderCollection();
         headers.Add("Accept", "application/json");
-        headers.Add("User-Agent", UserAgent);
         return headers;
     }
 
     private static List<SubtitleTrack> ParseSubtitleTracks(JsonNode? json)
     {
+        var subtitle = Get(Get(json, "data"), "subtitle");
         JsonNode?[] candidates =
         [
-            json?["data"]?["subtitle"]?["subtitles"],
-            json?["data"]?["subtitle"]?["list"],
-            json?["data"]?["subtitle"]?["tracks"],
+            Get(subtitle, "subtitles"),
+            Get(subtitle, "list"),
+            Get(subtitle, "tracks"),
         ];
         foreach (var cand in candidates)
         {
@@ -471,15 +484,16 @@ internal sealed class BilibiliExtractor(
                 .. array
                     .Select(t => new SubtitleTrack
                     {
-                        Lan = ToJsString(Coalesce(t?["lan"], t?["lang"], t?["language"]))
-                            ?? string.Empty,
-                        LanDoc = IsTruthy(t?["lan_doc"]) ? ToJsString(t?["lan_doc"]) : null,
-                        SubtitleUrl = ToJsString(
-                            Coalesce(t?["subtitle_url"], t?["subtitleUrl"], t?["url"])
+                        Lan = ToJsString(
+                            Coalesce(Get(t, "lan"), Get(t, "lang"), Get(t, "language"))
                         ) ?? string.Empty,
-                        Id = Num(t?["id"]) ?? Num(t?["subtitle_id"]),
-                        IsAiSubtitle = Bool(t?["is_ai_subtitle"])
-                            ?? (Num(t?["ai_type"]) is { } ai ? ai > 0 : null),
+                        LanDoc = IsTruthy(Get(t, "lan_doc")) ? ToJsString(Get(t, "lan_doc")) : null,
+                        SubtitleUrl = ToJsString(
+                            Coalesce(Get(t, "subtitle_url"), Get(t, "subtitleUrl"), Get(t, "url"))
+                        ) ?? string.Empty,
+                        Id = Num(Get(t, "id")) ?? Num(Get(t, "subtitle_id")),
+                        IsAiSubtitle = Bool(Get(t, "is_ai_subtitle"))
+                            ?? (Num(Get(t, "ai_type")) is { } ai ? ai > 0 : null),
                     })
                     .Where(t => t.Lan.Length > 0 && t.SubtitleUrl.Length > 0),
             ];
@@ -556,10 +570,12 @@ internal sealed class BilibiliExtractor(
                 return null;
             }
 
-            var subtitleHeaders = JsonHeaders();
+            // Do not set User-Agent on these requests. It is a forbidden header in
+            // browsers, and Firefox extensions send it anyway, which triggers a CORS
+            // preflight that the subtitle CDN rejects with 405.
             var subtitleResponse = await FetchWithTimeoutAsync(
-                    subtitleUrl.ToString(),
-                    subtitleHeaders,
+                    subtitleUrl.AbsoluteUri,
+                    JsonHeaders(),
                     s_fetchTimeout,
                     cancellationToken: cancellationToken
                 )
@@ -624,10 +640,10 @@ internal sealed class BilibiliExtractor(
                 throw new JsonException("null line");
             }
 
-            var from = Num(l["from"]);
+            var from = Num(Get(l, "from"));
             var start = from ?? double.NaN;
-            var end = Num(l["to"]) ?? from ?? double.NaN;
-            var text = (Str(l["content"]) ?? string.Empty).Trim();
+            var end = Num(Get(l, "to")) ?? from ?? double.NaN;
+            var text = (Str(Get(l, "content")) ?? string.Empty).Trim();
             if (!double.IsNaN(start) && !double.IsInfinity(start) && text.Length > 0)
             {
                 cleaned.Add(new SubtitleLine(start, end, text));
@@ -714,6 +730,9 @@ internal sealed class BilibiliExtractor(
     }
 
     // JSON helpers. A missing or null property reads as null, like undefined upstream.
+    private static JsonNode? Get(JsonNode? node, string key) =>
+        node is JsonObject obj ? obj[key] : null;
+
     private static string? Str(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 

@@ -20,7 +20,7 @@ internal sealed class LeetCodeExtractor(
 
     private static readonly Regex s_titleSuffix = new(
         @"\s*[-–—]\s*LeetCode\s*\z",
-        RegexOptions.ECMAScript,
+        RegexOptions.None,
         TimeSpan.FromSeconds(2)
     );
 

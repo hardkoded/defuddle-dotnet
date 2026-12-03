@@ -18,6 +18,12 @@ internal sealed class DiscourseExtractor : BaseExtractor
         TimeSpan.FromSeconds(2)
     );
 
+    private static readonly Regex s_leadingInteger = new(
+        @"^\s*[+-]?[0-9]+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+
     private readonly bool _isDiscourse;
 
     public DiscourseExtractor(
@@ -43,7 +49,7 @@ internal sealed class DiscourseExtractor : BaseExtractor
             .QuerySelector("meta[property=\"og:site_name\"]")
             ?.GetAttribute("content")
             ?? string.Empty;
-        var category = Document.QuerySelector(".badge-category__name")?.TextContent.Trim()
+        var category = Document.QuerySelector(".badge-category__name")?.TextContent.TrimJs()
             ?? string.Empty;
         var tags = GetTags();
         var published = GetPublishedDate();
@@ -108,7 +114,7 @@ internal sealed class DiscourseExtractor : BaseExtractor
         var fancy = Document.QuerySelector(".fancy-title");
         if (fancy != null)
         {
-            return fancy.TextContent.Trim();
+            return fancy.TextContent.TrimJs();
         }
 
         var h1 = Document.QuerySelector("h1[data-topic-id]");
@@ -120,7 +126,7 @@ internal sealed class DiscourseExtractor : BaseExtractor
                 e.Remove();
             }
 
-            return clone.TextContent.Trim();
+            return clone.TextContent.TrimJs();
         }
 
         return string.Empty;
@@ -132,7 +138,7 @@ internal sealed class DiscourseExtractor : BaseExtractor
             .Select(el =>
             {
                 var name = el.GetAttribute("data-tag-name");
-                return string.IsNullOrEmpty(name) ? el.TextContent.Trim() : name!;
+                return string.IsNullOrEmpty(name) ? el.TextContent.TrimJs() : name!;
             })
             .Where(t => t.Length > 0)
             .ToList();
@@ -163,7 +169,7 @@ internal sealed class DiscourseExtractor : BaseExtractor
     {
         var nameLink = post.QuerySelector(".names a[data-user-card]");
         var card = nameLink?.GetAttribute("data-user-card");
-        return !string.IsNullOrEmpty(card) ? card! : nameLink?.TextContent.Trim() ?? string.Empty;
+        return !string.IsNullOrEmpty(card) ? card! : nameLink?.TextContent.TrimJs() ?? string.Empty;
     }
 
     private static string GetPostDate(IElement post)
@@ -175,14 +181,11 @@ internal sealed class DiscourseExtractor : BaseExtractor
         }
 
         // parseInt of data-time (milliseconds since the epoch). 0 and NaN are falsy.
-        var raw = (dateEl.GetAttribute("data-time") ?? "0").Trim();
-        var end = 0;
-        while (end < raw.Length && raw[end] is >= '0' and <= '9')
-        {
-            end++;
-        }
-
-        if (end == 0 || !long.TryParse(raw.Substring(0, end), out var time) || time == 0)
+        var raw = s_leadingInteger.Match(dateEl.GetAttribute("data-time") ?? string.Empty).Value;
+        if (
+            !long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var time)
+            || time == 0
+        )
         {
             return string.Empty;
         }
@@ -223,12 +226,12 @@ internal sealed class DiscourseExtractor : BaseExtractor
 
     private static string GetLikeCount(IElement post)
     {
-        var count = post.QuerySelector("button.like-count")?.TextContent.Trim() ?? string.Empty;
+        var count = post.QuerySelector("button.like-count")?.TextContent.TrimJs() ?? string.Empty;
         return count.Length > 0 ? $"{count} likes" : string.Empty;
     }
 
     private static string GetPostText(IElement post) =>
-        post.QuerySelector(".cooked")?.TextContent.Trim() ?? string.Empty;
+        post.QuerySelector(".cooked")?.TextContent.TrimJs() ?? string.Empty;
 
     private static string ExtractPostContent(IElement post)
     {

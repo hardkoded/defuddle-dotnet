@@ -82,14 +82,14 @@ internal sealed class ClaudeExtractor : ConversationExtractor
             {
                 // Normalize content similar to ChatGPT extractor
                 content = s_emptyParagraph.Replace(
-                    content.Replace("​", string.Empty),
+                    content.Replace("\u200B", string.Empty),
                     string.Empty
                 );
                 messages.Add(
                     new ConversationMessage
                     {
                         Author = role == "you" ? "You" : "Claude",
-                        Content = content.Trim(),
+                        Content = content.TrimJs(),
                         Metadata = new Dictionary<string, string> { ["role"] = role },
                     }
                 );
@@ -116,7 +116,7 @@ internal sealed class ClaudeExtractor : ConversationExtractor
     private string GetTitle()
     {
         // Try to get the page title first
-        var pageTitle = Document.Title?.Trim();
+        var pageTitle = Document.Title?.TrimJs();
         if (!string.IsNullOrEmpty(pageTitle) && pageTitle != "Claude")
         {
             // Remove ' - Claude' suffix if present
@@ -124,7 +124,7 @@ internal sealed class ClaudeExtractor : ConversationExtractor
         }
 
         // Try to get title from header
-        var headerTitle = Document.QuerySelector("header .font-tiempos")?.TextContent?.Trim();
+        var headerTitle = Document.QuerySelector("header .font-tiempos")?.TextContent?.TrimJs();
         if (!string.IsNullOrEmpty(headerTitle))
         {
             return headerTitle!;

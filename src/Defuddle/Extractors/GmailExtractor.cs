@@ -72,6 +72,8 @@ internal sealed class GmailExtractor : BaseExtractor
         TimeSpan.FromSeconds(2)
     );
 
+    private static readonly string[] s_yearlessFormats = ["MMM d", "MMMM d"];
+
     private static readonly Regex s_titleSuffix = new(
         @" - [^-]+ - Gmail\z",
         RegexOptions.None,
@@ -141,10 +143,10 @@ internal sealed class GmailExtractor : BaseExtractor
     {
         if (node is not IElement element)
         {
-            return (node.TextContent ?? string.Empty).Trim().Length == 0;
+            return (node.TextContent ?? string.Empty).TrimJs().Length == 0;
         }
 
-        if ((node.TextContent ?? string.Empty).Trim().Length != 0)
+        if ((node.TextContent ?? string.Empty).TrimJs().Length != 0)
         {
             return false;
         }
@@ -266,17 +268,37 @@ internal sealed class GmailExtractor : BaseExtractor
     // wrong date.
     private static string ToIsoDate(string? date)
     {
-        if (string.IsNullOrEmpty(date))
+        // `new Date()` reads English only. .NET also reads dates such as "2026年5月13日 23:02" with the invariant culture.
+        if (string.IsNullOrEmpty(date) || date!.Any(c => c > '\x7f' && char.IsLetter(c)))
         {
             return string.Empty;
         }
 
-        return DateTime.TryParse(
-            date,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeLocal,
-            out var parsed
+        // `new Date()` reads a month and a day without a year as a date of 2001, where .NET assumes the current year.
+        if (
+            DateTime.TryParseExact(
+                date,
+                s_yearlessFormats,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var yearless
+            )
         )
+        {
+            return new DateTime(2001, yearless.Month, 1)
+                .AddDays(yearless.Day - 1)
+                .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        // A time without a date is invalid for `new Date()`. NoCurrentDateDefault leaves it in year 1 instead of today.
+        return
+            DateTime.TryParse(
+                date,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeLocal | DateTimeStyles.NoCurrentDateDefault,
+                out var parsed
+            )
+            && parsed.Year > 1
             ? parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             : string.Empty;
     }
@@ -287,12 +309,12 @@ internal sealed class GmailExtractor : BaseExtractor
         foreach (var row in Document.QuerySelectorAll(".adn.ads"))
         {
             var sender = row.QuerySelector(".gD");
-            var senderName = sender?.GetAttribute("name")?.Trim();
+            var senderName = sender?.GetAttribute("name")?.TrimJs();
             var author =
                 !string.IsNullOrEmpty(senderName) ? senderName!
-                : sender?.TextContent?.Trim() is { Length: > 0 } text ? text
+                : sender?.TextContent?.TrimJs() is { Length: > 0 } text ? text
                 : "Unknown";
-            var email = sender?.GetAttribute("email")?.Trim() ?? string.Empty;
+            var email = sender?.GetAttribute("email")?.TrimJs() ?? string.Empty;
             var content = GetMessageBody(row);
             if (content.Length == 0)
             {
@@ -316,13 +338,13 @@ internal sealed class GmailExtractor : BaseExtractor
     private static string GetDate(IElement row)
     {
         var dateEl = row.QuerySelector(".g3");
-        var title = dateEl?.GetAttribute("title")?.Trim();
+        var title = dateEl?.GetAttribute("title")?.TrimJs();
         if (!string.IsNullOrEmpty(title))
         {
             return title!;
         }
 
-        return dateEl?.TextContent?.Trim() ?? string.Empty;
+        return dateEl?.TextContent?.TrimJs() ?? string.Empty;
     }
 
     private static string GetMessageBody(IElement row)
@@ -342,20 +364,20 @@ internal sealed class GmailExtractor : BaseExtractor
 
         StripPlainTextQuotes(clone);
         TrimTrailingBlanks(clone);
-        return clone.InnerHtml.Trim();
+        return clone.InnerHtml.TrimJs();
     }
 
     private string GetSubject()
     {
-        var subject = Document.QuerySelector("h2.hP")?.TextContent?.Trim();
+        var subject = Document.QuerySelector("h2.hP")?.TextContent?.TrimJs();
         if (!string.IsNullOrEmpty(subject))
         {
             return subject!;
         }
 
         // Fall back to the document title: "<subject> - <account> - Gmail"
-        var pageTitle = Document.Title?.Trim() ?? string.Empty;
-        var stripped = s_titleSuffix.Replace(pageTitle, string.Empty).Trim();
+        var pageTitle = Document.Title?.TrimJs() ?? string.Empty;
+        var stripped = s_titleSuffix.Replace(pageTitle, string.Empty).TrimJs();
         return stripped.Length > 0 ? stripped : "Gmail thread";
     }
 

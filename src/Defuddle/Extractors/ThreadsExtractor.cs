@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
@@ -12,15 +13,23 @@ namespace Defuddle;
 /// <summary>Extracts a Threads post, its thread and its replies. Maps to <c>ThreadsExtractor</c> in <c>defuddle/src/extractors/threads.ts</c>.</summary>
 internal sealed class ThreadsExtractor : BaseExtractor
 {
-    private static readonly Regex s_shortDate = new(@"^\d{2}/\d{2}/\d{2}\z");
-    private static readonly Regex s_postPath = new(@"^@?\w+/post/\w+\z");
-    private static readonly Regex s_threadNumberSuffix = new(@"\s*\d+\s*/\s*\d+\s*$");
-    private static readonly Regex s_threadNumber = new(@"^\d+/\d+\z");
-    private static readonly Regex s_postPermalink = new(@"/@[\w.]+/post/");
-    private static readonly Regex s_usernameHref = new(@"/@([^/]+)");
-    private static readonly Regex s_quotedPostHref = new(@"/@([^/]+)/post/");
-    private static readonly Regex s_comment = new(@"<!--.*?-->");
-    private static readonly Regex s_whitespace = new(@"\s+");
+    private static readonly Regex s_shortDate = Re(@"^[0-9]{2}/[0-9]{2}/[0-9]{2}\z");
+    private static readonly Regex s_postPath = Re(@"^@?[A-Za-z0-9_]+/post/[A-Za-z0-9_]+\z");
+    private static readonly Regex s_threadNumberSuffix = Re(@"\s*[0-9]+\s*/\s*[0-9]+\s*\z");
+    private static readonly Regex s_threadNumber = Re(@"^[0-9]+/[0-9]+\z");
+    private static readonly Regex s_postPermalink = Re(@"/@[A-Za-z0-9_.]+/post/");
+    private static readonly Regex s_usernameHref = Re(@"/@([^/]+)");
+    private static readonly Regex s_quotedPostHref = Re(@"/@([^/]+)/post/");
+    private static readonly Regex s_comment = Re(@"<!--[^\n\r\u2028\u2029]*?-->");
+    private static readonly Regex s_whitespace = Re(@"\s+");
+    private static readonly Regex s_leadingInteger = Re(@"^\s*[+-]?[0-9]+");
+    private static readonly Regex s_malformedEscape = Re(@"%(?![0-9a-fA-F]{2})");
+
+    // JSON.parse has no depth limit, and the hydration data of a page is nested deeper than the default of 64.
+    private static readonly JsonDocumentOptions s_jsonOptions = new() { MaxDepth = 1000 };
+
+    private static Regex Re(string pattern) =>
+        new(pattern, RegexOptions.None, TimeSpan.FromSeconds(2));
 
     private readonly List<IElement> _pagelets = [];
     private readonly IElement? _regionContainer;
@@ -192,7 +201,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
 
             try
             {
-                var data = JsonNode.Parse(raw);
+                var data = JsonNode.Parse(raw, documentOptions: s_jsonOptions);
                 foreach (var post in FindPostsInJson(data, 0, []))
                 {
                     // Deduplicate by text content
@@ -208,7 +217,8 @@ internal sealed class ThreadsExtractor : BaseExtractor
                     allPosts.Add(post);
                 }
             }
-            catch (System.Text.Json.JsonException)
+            // JsonNode rejects a repeated key with an ArgumentException.
+            catch (Exception exception) when (exception is JsonException or ArgumentException)
             {
                 // skip unparseable scripts
             }
@@ -422,7 +432,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
     {
         foreach (var link in container.QuerySelectorAll("a[href^=\"/@\"][role=\"link\"]"))
         {
-            var text = link.TextContent.Trim();
+            var text = link.TextContent.TrimJs();
             if (text.Length > 0 && !text.Contains("profile picture", StringComparison.Ordinal))
             {
                 return text;
@@ -492,7 +502,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
                 continue;
             }
 
-            var text = span.TextContent.Trim();
+            var text = span.TextContent.TrimJs();
             if (text.Length == 0 || text is "Author" or "·" or "Top" or "View activity")
             {
                 continue;
@@ -545,7 +555,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
         foreach (var link in clone.QuerySelectorAll("a").ToList())
         {
             var href = link.GetAttribute("href") ?? string.Empty;
-            var text = link.TextContent.Trim();
+            var text = link.TextContent.TrimJs();
 
             // Remove post permalink links entirely
             if (s_postPermalink.IsMatch(href))
@@ -592,13 +602,13 @@ internal sealed class ThreadsExtractor : BaseExtractor
             html = clone.TextContent;
         }
 
-        html = html.Trim();
+        html = html.TrimJs();
         html = s_comment.Replace(html, string.Empty);
-        return s_whitespace.Replace(html, " ").Trim();
+        return s_whitespace.Replace(html, " ").TrimJs();
     }
 
     private static string StripThreadNumber(string text) =>
-        s_threadNumberSuffix.Replace(text, string.Empty).Trim();
+        s_threadNumberSuffix.Replace(text, string.Empty).TrimJs();
 
     private static void RemoveThreadNumbers(IElement container)
     {
@@ -606,7 +616,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
         // Match divs whose full text is a fraction like "1/2".
         foreach (var div in container.QuerySelectorAll("div").ToList())
         {
-            var text = div.TextContent.Trim();
+            var text = div.TextContent.TrimJs();
             if (s_threadNumber.IsMatch(text) && div.QuerySelectorAll("span").Length >= 2)
             {
                 div.Remove();
@@ -632,7 +642,15 @@ internal sealed class ThreadsExtractor : BaseExtractor
             }
 
             var value = separator < 0 ? string.Empty : pair.Substring(separator + 1);
-            var actual = Uri.UnescapeDataString(Uri.UnescapeDataString(value.Replace('+', ' ')));
+            var decoded = Uri.UnescapeDataString(value.Replace('+', ' '));
+
+            // decodeURIComponent throws on a malformed escape, and the href stays as it is.
+            if (s_malformedEscape.IsMatch(decoded))
+            {
+                return href;
+            }
+
+            var actual = Uri.UnescapeDataString(decoded);
             return actual.Length > 0 ? actual : href;
         }
 
@@ -674,7 +692,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
     // JS parseInt: the leading integer, or 0 when there is none.
     private static int ParseInt(string? value)
     {
-        var match = Regex.Match(value ?? string.Empty, @"^\s*[+-]?\d+");
+        var match = s_leadingInteger.Match(value ?? string.Empty);
         return
             match.Success
             && int.TryParse(
@@ -724,7 +742,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
         // contains text content (the main post's permalink only has a date)
         foreach (var link in container.QuerySelectorAll("a[href*=\"/post/\"]"))
         {
-            var text = link.TextContent.Trim();
+            var text = link.TextContent.TrimJs();
 
             // Skip timestamp-only links (just a date like "04/04/26")
             if (s_shortDate.IsMatch(text))
@@ -783,7 +801,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
                 continue;
             }
 
-            var text = span.TextContent.Trim();
+            var text = span.TextContent.TrimJs();
             if (text.Length == 0 || text is "·" or "Author")
             {
                 continue;
@@ -806,7 +824,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
             {
                 Author = username.Length > 0 ? $"@{username}" : null,
                 Date = date.Length > 0 ? date : null,
-                Content = content.Trim(),
+                Content = content.TrimJs(),
             }
         );
     }
@@ -828,7 +846,7 @@ internal sealed class ThreadsExtractor : BaseExtractor
                 continue;
             }
 
-            var text = span.TextContent.Trim();
+            var text = span.TextContent.TrimJs();
             if (text.Length == 0 || text is "Author" or "·" or "Top" or "View activity")
             {
                 continue;

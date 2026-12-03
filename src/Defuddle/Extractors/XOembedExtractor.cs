@@ -16,14 +16,18 @@ namespace Defuddle;
 /// </summary>
 internal sealed class XOembedExtractor : BaseExtractor
 {
-    private static readonly Regex s_statusUrl = new(@"/(status|article)/\d+");
+    private static readonly TimeSpan s_fetchTimeout = TimeSpan.FromMilliseconds(4000);
+
+    private static readonly Regex s_statusUrl = new(@"/(status|article)/[0-9]+");
     private static readonly Regex s_fxTwitterUrl = new(
-        @"/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})/(status|article)/(\d+)"
+        @"/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})/(status|article)/([0-9]+)"
     );
     private static readonly Regex s_tag = new(@"<[^>]*>");
-    private static readonly Regex s_whitespace = new(@"\s+");
+
+    // The characters of the JavaScript \s class.
+    private static readonly Regex s_whitespace = new(@"[\s\uFEFF-[\u0085]]+");
     private static readonly Regex s_paragraphBreak = new(@"\n\n+");
-    private static readonly Regex s_codeFence = new(@"^```(\w*)\n([\s\S]*?)\n?```\z");
+    private static readonly Regex s_codeFence = new(@"^```([A-Za-z0-9_]*)\n([\s\S]*?)\n?```\z");
 
     public XOembedExtractor(
         IDocument document,
@@ -100,7 +104,7 @@ internal sealed class XOembedExtractor : BaseExtractor
         var contentHtml = DefuddleComments.BuildContentHtml("twitter", tweetText, string.Empty);
         var author = handle.Length > 0 ? handle : Str(data["author_name"]) ?? string.Empty;
         var description = s_whitespace.Replace(
-            Truncate(s_tag.Replace(tweetText, string.Empty).Trim(), 140),
+            Truncate(s_tag.Replace(tweetText, string.Empty).TrimJs(), 140),
             " "
         );
 
@@ -151,7 +155,11 @@ internal sealed class XOembedExtractor : BaseExtractor
 
             return null;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        // A timed out fetch falls back to oEmbed; a cancellation by the caller surfaces.
+        catch (Exception exception)
+            when (exception is not OutOfMemoryException
+                && !cancellationToken.IsCancellationRequested
+            )
         {
             return null;
         }
@@ -176,7 +184,12 @@ internal sealed class XOembedExtractor : BaseExtractor
         CancellationToken cancellationToken
     )
     {
-        var response = await Fetch(url, new DownloadRequest(headers, cancellationToken))
+        var response = await FetchWithTimeoutAsync(
+                url,
+                headers ?? new HeaderCollection(),
+                s_fetchTimeout,
+                cancellationToken: cancellationToken
+            )
             .ConfigureAwait(false);
         if (!response.Ok)
         {
@@ -192,6 +205,20 @@ internal sealed class XOembedExtractor : BaseExtractor
         if (string.IsNullOrEmpty(dateStr))
         {
             return null;
+        }
+
+        // FxTwitter sends "Mon Mar 02 10:00:00 +0000 2026", which new Date reads and DateTimeOffset.TryParse does not.
+        if (
+            DateTimeOffset.TryParseExact(
+                dateStr,
+                "ddd MMM dd HH:mm:ss zzz yyyy",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var date
+            )
+        )
+        {
+            return date.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
         try
@@ -244,7 +271,7 @@ internal sealed class XOembedExtractor : BaseExtractor
         var contentHtml = DefuddleComments.BuildContentHtml("twitter", postContent, string.Empty);
         var published = ToDateString(Str(tweet["created_at"]));
         var description = s_whitespace.Replace(
-            Truncate((Str(tweet["text"]) ?? string.Empty).Trim(), 140),
+            Truncate((Str(tweet["text"]) ?? string.Empty).TrimJs(), 140),
             " "
         );
 

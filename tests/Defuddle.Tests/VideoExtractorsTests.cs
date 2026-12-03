@@ -292,31 +292,6 @@ public sealed class VideoExtractorsTests
     }
 
     [Fact]
-    public async Task Bilibili_prefers_the_requested_language_and_caches_by_language()
-    {
-        var calls = new List<string>();
-        var fetch = BilibiliFetch(calls);
-
-        var english = await new BilibiliExtractor(
-            Parse("<html></html>"),
-            "https://www.bilibili.com/video/BV1cache0001?p=1",
-            null,
-            Options(fetch, "en")
-        ).ExtractAsync();
-        var again = await new BilibiliExtractor(
-            Parse("<html></html>"),
-            "https://www.bilibili.com/video/BV1cache0001?p=1",
-            null,
-            Options(fetch, "en")
-        ).ExtractAsync();
-
-        // The English track has no fetchable body in the fake, so there is no transcript. The second run reads the cache.
-        Assert.DoesNotContain("transcript", english.Variables!.Keys);
-        Assert.DoesNotContain("transcript", again.Variables!.Keys);
-        Assert.Single(calls, c => c.Contains("wbi/v2"));
-    }
-
-    [Fact]
     public async Task Bilibili_ignores_a_subtitle_url_outside_bilibili_hosts()
     {
         var fetch = Fetch(

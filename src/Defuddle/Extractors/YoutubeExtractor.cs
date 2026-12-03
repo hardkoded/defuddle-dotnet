@@ -38,6 +38,7 @@ internal sealed class YoutubeExtractor(
     private const double TurnMergeMaxSpanSeconds = 45;
     private const int ShortUtteranceMaxWords = 3;
     private const int FirstGroupMergeMinWords = 8;
+    private const int MaxJsonDepth = 512;
     private static readonly TimeSpan s_fetchTimeout = TimeSpan.FromMilliseconds(4000);
     private static readonly TimeSpan s_regexTimeout = TimeSpan.FromSeconds(2);
 
@@ -119,7 +120,7 @@ internal sealed class YoutubeExtractor(
     );
 
     private static readonly Regex s_srv3Paragraph = new(
-        @"<p\s+t=""(\d+)""[^>]*>([\s\S]*?)</p>",
+        @"<p\s+t=""([0-9]+)""[^>]*>([\s\S]*?)</p>",
         RegexOptions.None,
         s_regexTimeout
     );
@@ -144,7 +145,11 @@ internal sealed class YoutubeExtractor(
         s_regexTimeout
     );
 
-    private static readonly Regex s_decEntity = new(@"&#(\d+);", RegexOptions.None, s_regexTimeout);
+    private static readonly Regex s_decEntity = new(
+        "&#([0-9]+);",
+        RegexOptions.None,
+        s_regexTimeout
+    );
 
     private readonly Dictionary<string, JsonNode?> _inlineJsonCache = [];
     private string? _videoId;
@@ -215,7 +220,7 @@ internal sealed class YoutubeExtractor(
         return LanguageCodeMatchesPreference(transcript.LanguageCode, Options.Language);
     }
 
-    private static List<JsonObject> GetCaptionTracks(JsonNode? playerData) =>
+    internal static List<JsonObject> GetCaptionTracks(JsonNode? playerData) =>
         Get(playerData, "captions", "playerCaptionsTracklistRenderer", "captionTracks")
             is JsonArray captionTracks
             ? [.. captionTracks.OfType<JsonObject>()]
@@ -225,7 +230,7 @@ internal sealed class YoutubeExtractor(
     // (zh-Hant satisfies zh-CN) as a last resort, since any Chinese is better than English.
     private static JsonObject? FindPreferredCaptionTrack(
         List<JsonObject> captionTracks,
-        string preferredLang
+        string? preferredLang
     )
     {
         var norm = NormalizeLanguageCode(preferredLang);
@@ -260,6 +265,46 @@ internal sealed class YoutubeExtractor(
     private static bool IsEnglishTrack(JsonObject? track) =>
         LanguageBase(Str(track?["languageCode"])) == "en";
 
+    private static bool TryGetIndex(JsonNode? value, int count, out int index)
+    {
+        index = -1;
+        if (
+            Num(value) is not { } number
+            || number != Math.Floor(number)
+            || number < 0
+            || number >= count
+        )
+        {
+            return false;
+        }
+
+        index = (int)number;
+        return true;
+    }
+
+    private static JsonArray GetAudioTracks(JsonNode? playerData) =>
+        Get(playerData, "captions", "playerCaptionsTracklistRenderer", "audioTracks") as JsonArray
+        ?? [];
+
+    // The audio track YouTube marks as default. The order of several audio
+    // tracks varies between requests, so without a valid index none is assumed.
+    private static JsonNode? GetDefaultAudioTrack(JsonNode? playerData)
+    {
+        var audioTracks = GetAudioTracks(playerData);
+        var defaultIndex = Get(
+            playerData,
+            "captions",
+            "playerCaptionsTracklistRenderer",
+            "defaultAudioTrackIndex"
+        );
+        if (TryGetIndex(defaultIndex, audioTracks.Count, out var index))
+        {
+            return audioTracks[index];
+        }
+
+        return audioTracks.Count == 1 ? audioTracks[0] : null;
+    }
+
     // YouTube's default caption for the current audio track. Translation
     // tracks are listed alphabetically (Afrikaans, Arabic, ...), so index 0
     // is usually a translation rather than the spoken language.
@@ -269,34 +314,64 @@ internal sealed class YoutubeExtractor(
     )
     {
         var renderer = Get(playerData, "captions", "playerCaptionsTracklistRenderer");
-        if (renderer == null || captionTracks.Count == 0)
+        if (!IsTruthy(renderer) || captionTracks.Count == 0)
         {
             return null;
         }
 
-        var audioTracks = renderer["audioTracks"] is JsonArray array ? array : [];
-        var defaultAudioIndex = Num(renderer["defaultAudioTrackIndex"]) is { } d ? (int)d : 0;
-        var audioTrack = (
-            defaultAudioIndex >= 0 && defaultAudioIndex < audioTracks.Count
-                ? audioTracks[defaultAudioIndex]
-                : null
-        ) ?? (audioTracks.Count > 0 ? audioTracks[0] : null);
-        var index = Num(
-            audioTrack?["defaultCaptionTrackIndex"] ?? renderer["defaultCaptionTrackIndex"]
-        );
-        if (index is not { } i || i < 0 || i >= captionTracks.Count)
+        // An explicit default caption is still read from the first audio track
+        // when none is marked as default.
+        var audioTrack = GetDefaultAudioTrack(playerData);
+        var audioTracks = GetAudioTracks(playerData);
+        var explicitTrack = audioTrack ?? (audioTracks.Count > 0 ? audioTracks[0] : null);
+        JsonNode?[] candidates =
+        [
+            Get(explicitTrack, "defaultCaptionTrackIndex"),
+            Get(renderer, "defaultCaptionTrackIndex"),
+        ];
+        foreach (var candidate in candidates)
         {
-            return null;
+            if (TryGetIndex(candidate, captionTracks.Count, out var index))
+            {
+                return captionTracks[index];
+            }
         }
 
-        return captionTracks[(int)i];
+        // Auto-dubbed videos may have several ASR tracks but no default caption
+        // index. Match the default audio's language (e.g. "ja.4" or "en-US.10"),
+        // preferring a manual track in that family over the auto-generated one.
+        var audioLanguage = Str(Get(audioTrack, "audioTrackId"))?.Split('.')[0];
+        var manualTracks = captionTracks.Where(track => !IsAsr(track)).ToList();
+        return FindPreferredCaptionTrack(manualTracks, audioLanguage)
+            ?? FindPreferredCaptionTrack(captionTracks, audioLanguage);
     }
 
-    // ASR language is the spoken language. Prefer a manual track in that
-    // family (en-US, en-GB) over the auto-generated track itself.
-    private static JsonObject? GetOriginalLanguageTrack(List<JsonObject> captionTracks)
+    private static bool IsAsr(JsonObject track) => Str(track["kind"]) == "asr";
+
+    // Without a default audio language, infer the spoken language from ASR.
+    // Prefer a manual track in that family over the auto-generated track itself.
+    private static JsonObject? GetOriginalLanguageTrack(
+        List<JsonObject> captionTracks,
+        JsonNode? playerData
+    )
     {
-        var asrTrack = captionTracks.FirstOrDefault(track => Str(track["kind"]) == "asr");
+        // A dub adds its own ASR track, which can be listed first. The default
+        // audio's captionTrackIndices only order the ASR tracks here: their
+        // first entry is often a translation, so it is not taken directly.
+        var associatedTracks = new List<JsonObject>();
+        if (Get(GetDefaultAudioTrack(playerData), "captionTrackIndices") is JsonArray indices)
+        {
+            foreach (var value in indices)
+            {
+                if (TryGetIndex(value, captionTracks.Count, out var index))
+                {
+                    associatedTracks.Add(captionTracks[index]);
+                }
+            }
+        }
+
+        var asrTrack = associatedTracks.FirstOrDefault(IsAsr)
+            ?? captionTracks.FirstOrDefault(IsAsr);
         var baseCode = LanguageBase(Str(asrTrack?["languageCode"]));
         if (baseCode.Length == 0)
         {
@@ -304,12 +379,15 @@ internal sealed class YoutubeExtractor(
         }
 
         var manualOriginal = captionTracks.FirstOrDefault(track =>
-            Str(track["kind"]) != "asr" && LanguageBase(Str(track["languageCode"])) == baseCode
+            !IsAsr(track) && LanguageBase(Str(track["languageCode"])) == baseCode
         );
         return manualOriginal ?? asrTrack;
     }
 
-    private JsonObject? PickCaptionTrack(List<JsonObject> captionTracks, JsonNode? playerData)
+    internal JsonObject? PickCaptionTrack(
+        List<JsonObject> captionTracks,
+        JsonNode? playerData = null
+    )
     {
         if (captionTracks.Count == 0)
         {
@@ -319,7 +397,7 @@ internal sealed class YoutubeExtractor(
         var preferredLang = Options.Language;
         if (!string.IsNullOrEmpty(preferredLang))
         {
-            var match = FindPreferredCaptionTrack(captionTracks, preferredLang!);
+            var match = FindPreferredCaptionTrack(captionTracks, preferredLang);
             if (match != null)
             {
                 return match;
@@ -332,7 +410,7 @@ internal sealed class YoutubeExtractor(
             return defaultTrack;
         }
 
-        var originalTrack = GetOriginalLanguageTrack(captionTracks);
+        var originalTrack = GetOriginalLanguageTrack(captionTracks, playerData);
         if (originalTrack != null)
         {
             return originalTrack;
@@ -341,7 +419,7 @@ internal sealed class YoutubeExtractor(
         // Prefer English including regional variants (en-US, en-GB). The
         // previous exact `languageCode === 'en'` check missed those and
         // fell through to the first translation track.
-        var nonAsr = captionTracks.Where(track => Str(track["kind"]) != "asr").ToList();
+        var nonAsr = captionTracks.Where(track => !IsAsr(track)).ToList();
         var pool = nonAsr.Count > 0 ? nonAsr : captionTracks;
         return pool.FirstOrDefault(IsEnglishTrack) ?? pool[0];
     }
@@ -356,7 +434,7 @@ internal sealed class YoutubeExtractor(
 
         if (Get(track, "name", "runs") is JsonArray runs)
         {
-            var joined = string.Concat(runs.Select(run => Str(run?["text"]) ?? string.Empty))
+            var joined = string.Concat(runs.Select(run => Str(Get(run, "text")) ?? string.Empty))
                 .Trim();
             if (joined.Length > 0)
             {
@@ -613,7 +691,7 @@ internal sealed class YoutubeExtractor(
     private static string FormatDescription(string description) =>
         $"<p>{DefuddleDom.EscapeHtml(description).Replace("\n", "<br>")}</p>";
 
-    private JsonObject GetVideoData()
+    internal JsonObject GetVideoData()
     {
         var videoId = GetVideoId();
 
@@ -796,10 +874,10 @@ internal sealed class YoutubeExtractor(
             : string.Empty;
     }
 
-    /// <summary>Returns ytInitialPlayerResponse only if its video ID matches the current URL (stale after SPA navigation).</summary>
-    private JsonNode? GetValidatedPlayerResponse()
+    /// <summary>Returns ytInitialPlayerResponse only if its video ID matches the expected video (stale after SPA navigation).</summary>
+    internal JsonNode? GetValidatedPlayerResponse(string? videoId = null)
     {
-        var videoId = GetVideoId();
+        videoId ??= GetVideoId();
         if (videoId.Length == 0)
         {
             return null;
@@ -818,7 +896,7 @@ internal sealed class YoutubeExtractor(
         return detailVideoId == videoId || microformatVideoId == videoId ? data : null;
     }
 
-    private JsonNode? ParseInlineJson(string globalName)
+    internal JsonNode? ParseInlineJson(string globalName)
     {
         if (_inlineJsonCache.TryGetValue(globalName, out var cached))
         {
@@ -840,38 +918,70 @@ internal sealed class YoutubeExtractor(
                 continue;
             }
 
-            var depth = 0;
-            for (var i = startIndex; i < text.Length; i++)
+            var endIndex = FindClosingBrace(text, startIndex);
+            if (endIndex == -1)
             {
-                var ch = text[i];
-                if (ch == '{')
-                {
-                    depth += 1;
-                }
-                else if (ch == '}')
-                {
-                    depth -= 1;
-                    if (depth == 0)
-                    {
-                        var jsonText = text.Substring(startIndex, i + 1 - startIndex);
-                        try
-                        {
-                            var parsed = JsonNode.Parse(jsonText);
-                            _inlineJsonCache[globalName] = parsed;
-                            return parsed;
-                        }
-                        catch (JsonException)
-                        {
-                            // Upstream logs the error and tries the next script.
-                            break;
-                        }
-                    }
-                }
+                continue;
+            }
+
+            try
+            {
+                var parsed = ParseJson(text.Substring(startIndex, endIndex + 1 - startIndex));
+                _inlineJsonCache[globalName] = parsed;
+                return parsed;
+            }
+            catch (JsonException)
+            {
+                // Upstream logs the error and tries the next script.
             }
         }
 
         return null;
     }
+
+    // The index of the brace that closes the one at startIndex, or -1. Braces inside strings, such as in a video title, don't count.
+    private static int FindClosingBrace(string text, int startIndex)
+    {
+        var depth = 0;
+        var inString = false;
+        for (var i = startIndex; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (inString)
+            {
+                if (ch == '\\')
+                {
+                    i++; // Skip the escaped character.
+                }
+                else if (ch == '"')
+                {
+                    inString = false;
+                }
+            }
+            else if (ch == '"')
+            {
+                inString = true;
+            }
+            else if (ch == '{')
+            {
+                depth += 1;
+            }
+            else if (ch == '}')
+            {
+                depth -= 1;
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    // JSON.parse has no depth limit. The default of System.Text.Json (64) is too low for YouTube's page data.
+    private static JsonNode? ParseJson(string json) =>
+        JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { MaxDepth = MaxJsonDepth });
 
     private async Task<TranscriptData?> FetchTranscriptAsync(CancellationToken cancellationToken)
     {
@@ -1026,10 +1136,10 @@ internal sealed class YoutubeExtractor(
                 cancellationToken
             )
             .ConfigureAwait(false);
-        return response.Ok ? ReadJson(response) : null;
+        return response.Ok ? ParseJson(ReadText(response)) : null;
     }
 
-    private async Task<JsonNode?> FetchPlayerDataAsync(
+    internal async Task<JsonNode?> FetchPlayerDataAsync(
         string videoId,
         CancellationToken cancellationToken
     )
@@ -1068,9 +1178,8 @@ internal sealed class YoutubeExtractor(
             }
         }
 
-        // Last resort: unvalidated inline data (may be stale after SPA navigation,
-        // but better than nothing when all API calls fail).
-        var fallbackData = ParseInlineJson("ytInitialPlayerResponse");
+        // Last resort: inline data matching the requested video ID.
+        var fallbackData = GetValidatedPlayerResponse(videoId);
         return GetCaptionTracks(fallbackData).Count > 0 ? fallbackData : null;
     }
 
@@ -1146,14 +1255,14 @@ internal sealed class YoutubeExtractor(
 
             foreach (var marker in markers)
             {
-                var ch = marker?["chapterRenderer"];
+                var ch = Get(marker, "chapterRenderer");
                 if (ch == null)
                 {
                     continue;
                 }
 
                 var title = Str(Get(ch, "title", "simpleText")) ?? string.Empty;
-                var startMs = Num(ch["timeRangeStartMillis"]);
+                var startMs = Num(Get(ch, "timeRangeStartMillis"));
                 if (title.Length > 0 && startMs != null)
                 {
                     chapters.Add(
@@ -1169,7 +1278,7 @@ internal sealed class YoutubeExtractor(
     private static List<TranscriptChapter> ExtractChaptersFromEngagementPanels(JsonNode? data)
     {
         var chapters = new List<TranscriptChapter>();
-        if (data?["engagementPanels"] is not JsonArray panels)
+        if (Get(data, "engagementPanels") is not JsonArray panels)
         {
             return chapters;
         }
@@ -1184,7 +1293,7 @@ internal sealed class YoutubeExtractor(
 
             foreach (var item in items)
             {
-                var renderer = item?["macroMarkersListItemRenderer"];
+                var renderer = Get(item, "macroMarkersListItemRenderer");
                 if (renderer == null)
                 {
                     continue;
@@ -1344,14 +1453,17 @@ internal sealed class YoutubeExtractor(
             .Replace("&quot;", "\"")
             .Replace("&#39;", "'")
             .Replace("&apos;", "'");
-        decoded = s_hexEntity.Replace(decoded, m =>
-            char.ConvertFromUtf32(
-                int.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)
-            )
-        );
-        return s_decEntity.Replace(decoded, m =>
-            char.ConvertFromUtf32(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))
-        );
+        decoded = s_hexEntity.Replace(decoded, m => FromCodePoint(m, NumberStyles.HexNumber));
+        return s_decEntity.Replace(decoded, m => FromCodePoint(m, NumberStyles.None));
+    }
+
+    // String.fromCodePoint: a lone surrogate is allowed, a number past U+10FFFF throws.
+    private static string FromCodePoint(Match match, NumberStyles style)
+    {
+        var code = int.Parse(match.Groups[1].Value, style, CultureInfo.InvariantCulture);
+        return code is >= 0xD800 and <= 0xDFFF
+            ? ((char)code).ToString()
+            : char.ConvertFromUtf32(code);
     }
 
     private string GetVideoId()

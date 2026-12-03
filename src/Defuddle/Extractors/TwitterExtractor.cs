@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Darío Kondratiuk
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
@@ -26,14 +27,23 @@ internal sealed class TwitterExtractor : BaseExtractor
         "intent",
     ];
 
+    private const string EmbeddedPost = "[data-slot=\"embedded-tweet-frame\"]";
+    private const string LegacyTweet = "article[data-testid=\"tweet\"]";
+    private const string UserName = "[data-testid=\"User-Name\"]";
+
+    private static readonly Regex s_statusPath = new(
+        @"^(?:https?://(?:www\.)?(?:x|twitter)\.com)?/([A-Za-z0-9_]{1,15})/status/([0-9]+)/?(?:[?#]|\z)"
+    );
     private static readonly Regex s_handleText = new(@"^@[A-Za-z0-9_]{1,15}\z");
     private static readonly Regex s_handleHref = new(
-        @"^(?:https?://[^/]+)?/([A-Za-z0-9_]{1,15})(?:/|$)"
+        @"^(?:https?://[^/]+)?/([A-Za-z0-9_]{1,15})(?:/|\z)"
     );
     private static readonly Regex s_handleAnywhere = new(@"@([A-Za-z0-9_]{1,15})");
     private static readonly Regex s_nameParam = new(@"&name=[A-Za-z0-9_]+\z");
-    private static readonly Regex s_statusId = new(@"status/(\d+)");
-    private static readonly Regex s_whitespace = new(@"\s+");
+    private static readonly Regex s_statusId = new(@"status/([0-9]+)");
+
+    // The characters of the JavaScript \s class.
+    private static readonly Regex s_whitespace = new(@"[\s\uFEFF-[\u0085]]+");
 
     private readonly List<IElement> _threadTweets = [];
     private readonly List<IElement> _replyTweets = [];
@@ -48,11 +58,14 @@ internal sealed class TwitterExtractor : BaseExtractor
     )
         : base(document, url, schemaOrgData, options)
     {
-        ClassifyCells(ConversationCells());
+        var legacy = document.QuerySelector(LegacyTweet) != null;
+        ClassifyEntries(legacy ? LegacyEntries() : ConversationEntries());
 
         // A markup change must never yield nothing: a bare post beats falling
         // through to the generic extractor, which produces unusable output.
-        _mainTweet ??= document.QuerySelector("article[data-testid=\"tweet\"]");
+        _mainTweet ??= legacy
+            ? document.QuerySelector(LegacyTweet)
+            : TopLevelPosts().FirstOrDefault();
     }
 
     public override bool CanExtract() => _mainTweet != null;
@@ -95,6 +108,55 @@ internal sealed class TwitterExtractor : BaseExtractor
         };
     }
 
+    /// <summary>Tweets in timeline order, with null where a cell holds no tweet.</summary>
+    private List<IElement?> LegacyEntries() =>
+        [.. ConversationCells().Select(cell => cell.QuerySelector(LegacyTweet))];
+
+    /// <summary>
+    /// Posts that aren't quoted inside another post, in the X redesign from November 2026, which has no <c>data-testid</c>
+    /// attributes.
+    /// </summary>
+    private List<IElement> TopLevelPosts() =>
+        [
+            .. Document
+                .QuerySelectorAll("article")
+                .Where(article =>
+                    article.ParentElement?.Closest("article") == null && StatusLink(article) != null
+                ),
+        ];
+
+    /// <summary>
+    /// Posts in the redesigned X, with null between list items. The conversation is one list with an item per entry, and a
+    /// reply chain shares an item. Server-rendered pages hold the list in a hidden element until it hydrates, so the list is
+    /// found through its posts.
+    /// </summary>
+    private List<IElement?> ConversationEntries()
+    {
+        var posts = TopLevelPosts();
+        var list = posts
+            .Select(post => post.Closest("li")?.ParentElement)
+            .FirstOrDefault(parent => parent != null);
+        if (list == null)
+        {
+            return [.. posts.Take(1)];
+        }
+
+        var entries = new List<IElement?>();
+        foreach (var item in list.Children)
+        {
+            var itemPosts = posts.Where(post => item.Contains(post)).ToList();
+            if (itemPosts.Count == 0 && entries.Count > 0 && item.QuerySelector("h2") != null)
+            {
+                break;
+            }
+
+            entries.AddRange(itemPosts);
+            entries.Add(null);
+        }
+
+        return entries;
+    }
+
     /// <summary>
     /// Conversation cells, in document order, stopping at X's "Discover more" and similar trailing sections. Anything before the
     /// first cell is a header, not a boundary: X renders a "Post" heading above the timeline and wraps the conversation in a
@@ -109,7 +171,7 @@ internal sealed class TwitterExtractor : BaseExtractor
             {
                 cells.Add(el);
             }
-            else if (cells.Count > 0 && el.Closest("article[data-testid=\"tweet\"]") == null)
+            else if (cells.Count > 0 && el.Closest(LegacyTweet) == null)
             {
                 // A heading inside a tweet belongs to that tweet, not to a boundary.
                 break;
@@ -120,20 +182,19 @@ internal sealed class TwitterExtractor : BaseExtractor
     }
 
     /// <summary>
-    /// Walks cells to classify tweets: the main tweet (first article), thread tweets (consecutive self-replies by the main
+    /// Walks entries to classify tweets: the main tweet (first article), thread tweets (consecutive self-replies by the main
     /// author at the top of the timeline, before any reply by a different person) and reply tweets (everything after the
     /// thread ends).
     /// </summary>
-    private void ClassifyCells(List<IElement> cells)
+    private void ClassifyEntries(List<IElement?> entries)
     {
         var mainHandle = string.Empty;
         var threadEnded = false;
         var lastWasTweet = false;
         var currentDepth = 0;
 
-        foreach (var cell in cells)
+        foreach (var article in entries)
         {
-            var article = cell.QuerySelector("article[data-testid=\"tweet\"]");
             if (article == null)
             {
                 lastWasTweet = false;
@@ -199,6 +260,52 @@ internal sealed class TwitterExtractor : BaseExtractor
         return DefuddleComments.BuildCommentTree(commentData);
     }
 
+    /// <summary>Matches of <paramref name="selector"/> in <paramref name="root"/> that aren't inside a quoted post.</summary>
+    private static List<IElement> Own(IElement root, string selector) =>
+        [
+            .. root.QuerySelectorAll(selector)
+                .Where(el =>
+                {
+                    var scope = el.ParentElement?.Closest($"article, {EmbeddedPost}");
+                    return scope == null || scope == root || !root.Contains(scope);
+                }),
+        ];
+
+    /// <summary>The post's own permalink, which also gives its author and ID.</summary>
+    private static (string Href, string Handle, string Id)? StatusLink(IElement tweet)
+    {
+        foreach (var link in Own(tweet, "a[href]"))
+        {
+            var href = link.GetAttribute("href") ?? string.Empty;
+            var match = s_statusPath.Match(href);
+            if (match.Success)
+            {
+                return (href, match.Groups[1].Value, match.Groups[2].Value);
+            }
+        }
+
+        return null;
+    }
+
+    private static IElement? TweetTextElement(IElement tweet) =>
+        tweet.QuerySelector("[data-testid=\"tweetText\"]")
+        ?? Own(tweet, "div[dir=\"auto\"][lang]").FirstOrDefault();
+
+    /// <summary>Post IDs since November 2010 encode the time they were created.</summary>
+    private static string SnowflakeDate(string id)
+    {
+        if (id.Length < 15)
+        {
+            return string.Empty;
+        }
+
+        var time =
+            Math.Floor(double.Parse(id, CultureInfo.InvariantCulture) / 4194304) + 1288834974657;
+        return DateTimeOffset
+            .FromUnixTimeMilliseconds((long)time)
+            .UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>
     /// The @handle for a tweet. Tried in order: link text starting with "@", the profile path in a link href, then any "@name"
     /// in the name block's text (quoted tweets render the handle as plain text rather than a link). Positional lookups like
@@ -206,16 +313,17 @@ internal sealed class TwitterExtractor : BaseExtractor
     /// </summary>
     private static string GetHandle(IElement tweet)
     {
-        var nameElement = tweet.QuerySelector("[data-testid=\"User-Name\"]");
+        var nameElement = tweet.QuerySelector(UserName);
         if (nameElement == null)
         {
-            return string.Empty;
+            var status = StatusLink(tweet);
+            return status != null ? $"@{status.Value.Handle}" : string.Empty;
         }
 
         var links = nameElement.QuerySelectorAll("a").ToList();
         foreach (var link in links)
         {
-            var text = link.TextContent.Trim();
+            var text = link.TextContent.TrimJs();
             if (s_handleText.IsMatch(text))
             {
                 return text;
@@ -252,7 +360,7 @@ internal sealed class TwitterExtractor : BaseExtractor
         // Convert links to plain text with @ handles
         foreach (var link in tempDiv.QuerySelectorAll("a").ToList())
         {
-            link.Replace(Document.CreateTextNode(link.TextContent.Trim()));
+            link.Replace(Document.CreateTextNode(link.TextContent.TrimJs()));
         }
 
         // Remove unnecessary spans and divs but keep their content
@@ -265,7 +373,7 @@ internal sealed class TwitterExtractor : BaseExtractor
         var cleanText = DefuddleDom.SerializeHtml(tempDiv);
         var paragraphs = cleanText
             .Split('\n')
-            .Select(line => line.Trim())
+            .Select(line => line.TrimJs())
             .Where(line => line.Length > 0);
 
         // Wrap each paragraph in <p> tags
@@ -285,9 +393,10 @@ internal sealed class TwitterExtractor : BaseExtractor
     }
 
     private static IElement? FindQuotedTweet(IElement tweet) =>
-        tweet
+        Own(tweet, EmbeddedPost).FirstOrDefault()
+        ?? tweet
             .QuerySelector("[aria-labelledby*=\"id__\"]")
-            ?.QuerySelector("[data-testid=\"User-Name\"]")
+            ?.QuerySelector(UserName)
             ?.Closest("[aria-labelledby*=\"id__\"]");
 
     private string ExtractTweetContent(IElement? tweet)
@@ -300,7 +409,7 @@ internal sealed class TwitterExtractor : BaseExtractor
         var tweetClone = (IElement)tweet.Clone(true);
         ReplaceEmojiImages(tweetClone);
 
-        var tweetTextEl = tweetClone.QuerySelector("[data-testid=\"tweetText\"]");
+        var tweetTextEl = TweetTextElement(tweetClone);
         var tweetText = tweetTextEl != null ? DefuddleDom.SerializeHtml(tweetTextEl) : string.Empty;
         var formattedText = FormatTweetText(tweetText);
 
@@ -335,10 +444,15 @@ internal sealed class TwitterExtractor : BaseExtractor
 
     private string ExtractQuotedTweet(IElement quotedTweet)
     {
+        if (quotedTweet.Matches(EmbeddedPost))
+        {
+            quotedTweet = quotedTweet.QuerySelector("article") ?? quotedTweet;
+        }
+
         var tweetClone = (IElement)quotedTweet.Clone(true);
         ReplaceEmojiImages(tweetClone);
 
-        var tweetTextEl = tweetClone.QuerySelector("[data-testid=\"tweetText\"]");
+        var tweetTextEl = TweetTextElement(tweetClone);
         var tweetText = tweetTextEl != null ? DefuddleDom.SerializeHtml(tweetTextEl) : string.Empty;
         var formattedText = FormatTweetText(tweetText);
 
@@ -371,14 +485,14 @@ internal sealed class TwitterExtractor : BaseExtractor
         );
     }
 
-    private static (string FullName, string Handle, string Date, string Permalink) ExtractUserInfo(
+    private (string FullName, string Handle, string Date, string Permalink) ExtractUserInfo(
         IElement tweet
     )
     {
-        var nameElement = tweet.QuerySelector("[data-testid=\"User-Name\"]");
+        var nameElement = tweet.QuerySelector(UserName);
         if (nameElement == null)
         {
-            return (string.Empty, string.Empty, string.Empty, string.Empty);
+            return ExtractRedesignUserInfo(tweet);
         }
 
         var handle = GetHandle(tweet);
@@ -389,7 +503,7 @@ internal sealed class TwitterExtractor : BaseExtractor
         var fullName = nameElement
             .QuerySelectorAll("a")
             .Select(link =>
-                link.QuerySelector("time") != null ? string.Empty : link.TextContent.Trim()
+                link.QuerySelector("time") != null ? string.Empty : link.TextContent.TrimJs()
             )
             .FirstOrDefault(text =>
                 text.Length > 0 && text != handle && !text.StartsWith("@", StringComparison.Ordinal)
@@ -398,7 +512,7 @@ internal sealed class TwitterExtractor : BaseExtractor
 
         if (fullName.Length == 0)
         {
-            var first = nameElement.Children.FirstOrDefault()?.TextContent.Trim() ?? string.Empty;
+            var first = nameElement.Children.FirstOrDefault()?.TextContent.TrimJs() ?? string.Empty;
             if (first.Length > 0 && !first.StartsWith("@", StringComparison.Ordinal))
             {
                 fullName = first;
@@ -411,6 +525,35 @@ internal sealed class TwitterExtractor : BaseExtractor
         var permalink = timestamp?.Closest("a")?.GetAttribute("href") ?? string.Empty;
 
         return (fullName, handle, date, permalink);
+    }
+
+    /// <summary>The display name is the profile link that isn't the avatar or the @handle.</summary>
+    private (string FullName, string Handle, string Date, string Permalink) ExtractRedesignUserInfo(
+        IElement tweet
+    )
+    {
+        if (StatusLink(tweet) is not { } status)
+        {
+            return (string.Empty, string.Empty, string.Empty, string.Empty);
+        }
+
+        var profilePath = $"/{status.Handle}".ToLowerInvariant();
+        var fullName = Own(tweet, "a[href]")
+            .Where(link =>
+                (link.GetAttribute("href") ?? string.Empty).ToLowerInvariant() == profilePath
+            )
+            .Select(link => link.TextContent.TrimJs())
+            .FirstOrDefault(text =>
+                text.Length > 0 && !text.StartsWith("@", StringComparison.Ordinal)
+            )
+            ?? string.Empty;
+
+        return (
+            fullName,
+            $"@{status.Handle}",
+            SnowflakeDate(status.Id),
+            new Uri(new Uri(Url), status.Href).AbsoluteUri
+        );
     }
 
     private static List<string> ExtractImages(IElement tweet, IElement? quotedTweet)
@@ -439,7 +582,7 @@ internal sealed class TwitterExtractor : BaseExtractor
                         img.GetAttribute("src") ?? string.Empty,
                         "&name=large"
                     );
-                    var cleanAlt = s_whitespace.Replace(alt!, " ").Trim();
+                    var cleanAlt = s_whitespace.Replace(alt!, " ").TrimJs();
                     images.Add(
                         $"<img src=\"{DefuddleDom.EscapeHtml(highQualitySrc)}\" alt=\"{DefuddleDom.EscapeHtml(cleanAlt)}\" />"
                     );
@@ -466,7 +609,7 @@ internal sealed class TwitterExtractor : BaseExtractor
 
         var href = cardLink.GetAttribute("href") ?? string.Empty;
         var label = cardLink.GetAttribute("aria-label") ?? string.Empty;
-        var firstLine = label.Split('\n')[0].Trim();
+        var firstLine = label.Split('\n')[0].TrimJs();
         var title = firstLine.Length > 0 ? firstLine : href;
         return $"<p><a href=\"{DefuddleDom.EscapeHtml(href)}\">{DefuddleDom.EscapeHtml(title)}</a></p>";
     }
@@ -490,9 +633,8 @@ internal sealed class TwitterExtractor : BaseExtractor
             return string.Empty;
         }
 
-        var tweetText = tweet.QuerySelector("[data-testid=\"tweetText\"]")?.TextContent
-            ?? string.Empty;
-        var trimmed = tweetText.Trim();
+        var tweetText = TweetTextElement(tweet)?.TextContent ?? string.Empty;
+        var trimmed = tweetText.TrimJs();
         return s_whitespace.Replace(
             trimmed.Length > 140 ? trimmed.Substring(0, 140) : trimmed,
             " "

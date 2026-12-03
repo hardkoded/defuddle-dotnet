@@ -55,6 +55,9 @@ internal sealed class DownloadResponse(int status, byte[]? body)
 
     public bool Ok => Status is >= 200 and <= 299;
 
+    /// <summary>The URL of the response, after any redirects. Null when the fetch does not report it. Maps to <c>url</c>.</summary>
+    public string? Url { get; init; }
+
     /// <summary>A successful UTF-8 response. The media type documents the stubbed response.</summary>
     public static DownloadResponse Text(string? text, string? mediaType = null) =>
         new(200, Encoding.UTF8.GetBytes(text ?? string.Empty));
@@ -127,6 +130,9 @@ internal static class Http
             buffer.Write(chunk, 0, read);
         }
 
-        return new DownloadResponse(status, buffer.ToArray());
+        return new DownloadResponse(status, buffer.ToArray())
+        {
+            Url = response.RequestMessage?.RequestUri?.AbsoluteUri,
+        };
     }
 }

@@ -20,6 +20,7 @@ internal sealed class C2WikiExtractor(
     private const string C2Api = "https://c2.com/wiki/remodel/pages/";
 
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan s_fetchTimeout = TimeSpan.FromMilliseconds(4000);
     private static readonly Regex s_pageTitle = new(
         @"[?&]([A-Za-z]\w*)",
         RegexOptions.ECMAScript,
@@ -81,7 +82,12 @@ internal sealed class C2WikiExtractor(
             return new ExtractorResult();
         }
 
-        var response = await Fetch(C2Api + title, new DownloadRequest(null, cancellationToken))
+        var response = await FetchWithTimeoutAsync(
+                C2Api + title,
+                new HeaderCollection(),
+                s_fetchTimeout,
+                cancellationToken: cancellationToken
+            )
             .ConfigureAwait(false);
         var json = JsonNode.Parse(response.Body ?? []) as JsonObject;
         var text =
@@ -181,8 +187,11 @@ internal sealed class C2WikiExtractor(
 
             if (tag != null && openTags.Count < depth)
             {
-                prefix.Append('<').Append(tag).Append('>');
-                openTags.Add(tag);
+                while (openTags.Count < depth)
+                {
+                    prefix.Append('<').Append(tag).Append('>');
+                    openTags.Add(tag);
+                }
             }
             else if (tag != null && openTags.Count == depth && openTags[depth - 1] != tag)
             {

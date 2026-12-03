@@ -45,7 +45,7 @@ internal sealed class GeminiExtractor : ConversationExtractor
                     new ConversationMessage
                     {
                         Author = "You",
-                        Content = queryText.InnerHtml.Trim(),
+                        Content = queryText.InnerHtml.TrimJs(),
                         Metadata = new Dictionary<string, string> { ["role"] = "user" },
                     }
                 );
@@ -74,7 +74,7 @@ internal sealed class GeminiExtractor : ConversationExtractor
                         new ConversationMessage
                         {
                             Author = "Gemini",
-                            Content = tempDiv.InnerHtml.Trim(),
+                            Content = tempDiv.InnerHtml.TrimJs(),
                             Metadata = new Dictionary<string, string> { ["role"] = "assistant" },
                         }
                     );
@@ -92,9 +92,9 @@ internal sealed class GeminiExtractor : ConversationExtractor
         {
             if (item.QuerySelector("a") is IHtmlAnchorElement link)
             {
-                var url = link.Href;
-                var domain = link.QuerySelector(".domain")?.TextContent?.Trim() ?? string.Empty;
-                var title = link.QuerySelector(".title")?.TextContent?.Trim() ?? string.Empty;
+                var url = ResolvedHref(link);
+                var domain = link.QuerySelector(".domain")?.TextContent?.TrimJs() ?? string.Empty;
+                var title = link.QuerySelector(".title")?.TextContent?.TrimJs() ?? string.Empty;
                 if (!string.IsNullOrEmpty(url) && (domain.Length > 0 || title.Length > 0))
                 {
                     _footnotes.Add(
@@ -109,6 +109,20 @@ internal sealed class GeminiExtractor : ConversationExtractor
                 }
             }
         }
+    }
+
+    // `link.href` gives the attribute as written when there is no base to resolve it against. AngleSharp resolves it against
+    // about:blank instead.
+    private static string ResolvedHref(IHtmlAnchorElement link)
+    {
+        var href = link.Href ?? string.Empty;
+        var attribute = link.GetAttribute("href");
+        return
+            attribute != null
+            && href.StartsWith("about:", StringComparison.Ordinal)
+            && !attribute.TrimJs().StartsWith("about:", StringComparison.OrdinalIgnoreCase)
+            ? attribute
+            : href;
     }
 
     protected override IReadOnlyList<ConversationFootnote> GetFootnotes() => _footnotes;
@@ -129,7 +143,7 @@ internal sealed class GeminiExtractor : ConversationExtractor
 
     private string GetTitle()
     {
-        var pageTitle = Document.Title?.Trim();
+        var pageTitle = Document.Title?.TrimJs();
         if (
             !string.IsNullOrEmpty(pageTitle)
             && pageTitle != "Gemini"
@@ -139,7 +153,7 @@ internal sealed class GeminiExtractor : ConversationExtractor
             return pageTitle;
         }
 
-        var researchTitle = Document.QuerySelector(".title-text")?.TextContent?.Trim();
+        var researchTitle = Document.QuerySelector(".title-text")?.TextContent?.TrimJs();
         if (!string.IsNullOrEmpty(researchTitle))
         {
             return researchTitle!;

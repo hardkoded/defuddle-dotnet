@@ -4,7 +4,6 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
@@ -33,7 +32,7 @@ internal sealed class RedditExtractor : BaseExtractor
     private static readonly Regex s_loginPath = new(@"^/login/?\z", RegexOptions.None, s_timeout);
 
     private static readonly Regex s_entities = new(
-        @"&(?:lt|gt|quot|apos|amp|#(\d+)|#x([0-9a-fA-F]+));",
+        @"&(?:lt|gt|quot|apos|amp|#([0-9]+)|#x([0-9a-fA-F]+));",
         RegexOptions.None,
         s_timeout
     );
@@ -55,6 +54,17 @@ internal sealed class RedditExtractor : BaseExtractor
     private static readonly Regex s_whitespace = new(@"\s+", RegexOptions.None, s_timeout);
 
     private static readonly Regex s_trailingSlashes = new(@"/+\z", RegexOptions.None, s_timeout);
+
+    private static readonly Regex s_leadingUserPrefix = new(@"^/u/", RegexOptions.None, s_timeout);
+
+    private static readonly Regex s_leadingInteger = new(
+        @"^\s*[+-]?[0-9]+",
+        RegexOptions.None,
+        s_timeout
+    );
+
+    // Keys of the request cache in insertion order, as a JavaScript Map keeps them.
+    private static readonly List<string> s_requestOrder = [];
 
     private readonly IElement? _shredditPost;
     private readonly bool _isOldReddit;
@@ -99,7 +109,9 @@ internal sealed class RedditExtractor : BaseExtractor
 
     private async Task<ExtractorResult?> TryOldRedditAsync(CancellationToken cancellationToken)
     {
-        var oldUrl = new UriBuilder(Url) { Host = "old.reddit.com" }.Uri.ToString();
+        var oldUrl = new UriBuilder(Url) { Host = "old.reddit.com" }
+            .Uri
+            .AbsoluteUri;
         RedditPage response;
         try
         {
@@ -110,7 +122,8 @@ internal sealed class RedditExtractor : BaseExtractor
                 )
                 .ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        // A timeout is a failed request too. Only a cancel by the caller gets through.
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return null;
         }
@@ -137,7 +150,7 @@ internal sealed class RedditExtractor : BaseExtractor
         };
         var feed = feedUrl.Uri;
         var response = await RequestAsync(
-                feed.ToString(),
+                feed.AbsoluteUri,
                 "application/atom+xml, application/rss+xml, application/xml",
                 cancellationToken
             )
@@ -173,47 +186,74 @@ internal sealed class RedditExtractor : BaseExtractor
             return SendAsync(url, accept, cancellationToken);
         }
 
+        Task<RedditPage> page;
         lock (s_requestCache)
         {
-            var now = Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
+            var now = NowMs();
             if (s_requestCache.TryGetValue(url, out var cached) && cached.Expires > now)
             {
-                return cached.Page;
+                page = cached.Page;
             }
-
-            s_requestCache.Remove(url);
-
-            // The shared request must not be tied to the first caller's token.
-            var page = SendAsync(url, accept, CancellationToken.None);
-            var entry = new RequestCacheEntry(now + RequestCacheTtlMs, page);
-            s_requestCache[url] = entry;
-
-            // A rejected fetch is cached only long enough to absorb the retry burst, so a transient error does not stick to a
-            // long-lived process.
-            _ = page.ContinueWith(
-                _ =>
-                {
-                    lock (s_requestCache)
-                    {
-                        entry.Expires =
-                            Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency
-                            + RequestErrorTtlMs;
-                    }
-                },
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted
-                    | TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default
-            );
-
-            while (s_requestCache.Count > MaxCacheEntries)
+            else
             {
-                // Dictionary order is insertion order until a removal, which is the closest to the JS Map.
-                s_requestCache.Remove(s_requestCache.Keys.First());
-            }
+                if (s_requestCache.Remove(url))
+                {
+                    s_requestOrder.Remove(url);
+                }
 
-            return page;
+                // The shared request must not be tied to the first caller's token.
+                page = SendAsync(url, accept, CancellationToken.None);
+                var entry = new RequestCacheEntry(now + RequestCacheTtlMs, page);
+                s_requestCache[url] = entry;
+                s_requestOrder.Add(url);
+
+                // A rejected fetch is cached only long enough to absorb the retry burst, so a transient error does not stick
+                // to a long-lived process. A timeout ends the task as canceled, which is a rejection too.
+                _ = page.ContinueWith(
+                    failed =>
+                    {
+                        _ = failed.Exception;
+                        lock (s_requestCache)
+                        {
+                            entry.Expires = NowMs() + RequestErrorTtlMs;
+                        }
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.NotOnRanToCompletion
+                        | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default
+                );
+
+                while (s_requestCache.Count > MaxCacheEntries)
+                {
+                    s_requestCache.Remove(s_requestOrder[0]);
+                    s_requestOrder.RemoveAt(0);
+                }
+            }
         }
+
+        return WaitForPageAsync(page, cancellationToken);
+    }
+
+    private static long NowMs() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
+
+    // Lets one caller stop waiting without ending the request other callers share.
+    private static async Task<RedditPage> WaitForPageAsync(
+        Task<RedditPage> page,
+        CancellationToken cancellationToken
+    )
+    {
+        if (cancellationToken.CanBeCanceled && !page.IsCompleted)
+        {
+            var canceled = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            using var registration = cancellationToken.Register(() => canceled.TrySetResult(true));
+            await Task.WhenAny(page, canceled.Task).ConfigureAwait(false);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return await page.ConfigureAwait(false);
     }
 
     private async Task<RedditPage> SendAsync(
@@ -228,20 +268,24 @@ internal sealed class RedditExtractor : BaseExtractor
 
         // Without a deadline a hung connection pins this extractor, and with it the whole source Document, for as long as the
         // socket lives.
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(RequestTimeoutMs);
-
-        var response = await Fetch(url, new DownloadRequest(headers, cts.Token))
+        var response = await FetchWithTimeoutAsync(
+                url,
+                headers,
+                TimeSpan.FromMilliseconds(RequestTimeoutMs),
+                cancellationToken: cancellationToken
+            )
             .ConfigureAwait(false);
 
-        // The response carries no final URL, so the login wall is told apart by the missing post (see TryOldRedditAsync).
-        var wanted = response.Ok;
+        // The login wall is a full page that no caller reads, so it is not decoded: on the anonymous path that is every
+        // request to old.reddit.com.
+        var finalUrl = string.IsNullOrEmpty(response.Url) ? url : response.Url!;
+        var wanted = response.Ok && !IsLoginWall(finalUrl);
 
         return new RedditPage(
             response.Ok,
             response.Status,
-            url,
-            wanted && response.Body != null ? Encoding.UTF8.GetString(response.Body) : string.Empty
+            finalUrl,
+            wanted ? ReadText(response) : string.Empty
         );
     }
 
@@ -264,6 +308,12 @@ internal sealed class RedditExtractor : BaseExtractor
                 var codePoint = dec.Success
                     ? long.Parse(dec.Value, CultureInfo.InvariantCulture)
                     : long.Parse(hex.Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+                // String.fromCodePoint accepts a lone surrogate.
+                if (codePoint is >= 0xD800 and <= 0xDFFF)
+                {
+                    return ((char)codePoint).ToString();
+                }
 
                 // String.fromCodePoint throws a RangeError for an invalid code point.
                 if (codePoint > 0x10FFFF)
@@ -338,7 +388,7 @@ internal sealed class RedditExtractor : BaseExtractor
     private static string Field(string entry, string pattern)
     {
         var match = Regex.Match(entry, pattern, RegexOptions.None, s_timeout);
-        return match.Success ? match.Groups[1].Value.Trim() : string.Empty;
+        return match.Success ? match.Groups[1].Value.TrimJs() : string.Empty;
     }
 
     private FeedEntry ParseFeedEntry(string entry)
@@ -357,8 +407,6 @@ internal sealed class RedditExtractor : BaseExtractor
         );
     }
 
-    private static readonly Regex s_leadingUserPrefix = new(@"^/u/", RegexOptions.None, s_timeout);
-
     // Feed entry bodies are HTML escaped into the XML and wrap the real content in the same div.md the old.reddit DOM uses,
     // so unwrap to match.
     private string FeedContentHtml(string escaped)
@@ -369,9 +417,9 @@ internal sealed class RedditExtractor : BaseExtractor
         }
 
         var container = Document.CreateElement("div");
-        container.InnerHtml = DecodeXmlEntities(escaped);
+        container.AppendChild(DefuddleDom.ParseHtml(Document, DecodeXmlEntities(escaped)));
         var body = container.QuerySelector(".md");
-        return body != null ? body.InnerHtml : container.InnerHtml;
+        return DefuddleDom.SerializeHtml(body ?? container);
     }
 
     public override ExtractorResult Extract()
@@ -381,7 +429,7 @@ internal sealed class RedditExtractor : BaseExtractor
             return ExtractOldReddit(Document);
         }
 
-        var postTitle = Document.QuerySelector("h1")?.TextContent.Trim() ?? string.Empty;
+        var postTitle = Document.QuerySelector("h1")?.TextContent.TrimJs() ?? string.Empty;
         var subreddit = GetSubreddit();
         var postAuthor = GetPostAuthor();
         var postContent = GetPostContent();
@@ -435,7 +483,7 @@ internal sealed class RedditExtractor : BaseExtractor
     private ExtractorResult ExtractOldReddit(IParentNode root)
     {
         var thingLink = root.QuerySelector(".thing.link");
-        var postTitle = thingLink?.QuerySelector("a.title")?.TextContent.Trim() ?? string.Empty;
+        var postTitle = thingLink?.QuerySelector("a.title")?.TextContent.TrimJs() ?? string.Empty;
         var postAuthor = thingLink?.GetAttribute("data-author") ?? string.Empty;
         var subreddit = thingLink?.GetAttribute("data-subreddit") ?? string.Empty;
         var postBodyEl = thingLink?.QuerySelector(".usertext-body .md");
@@ -489,27 +537,9 @@ internal sealed class RedditExtractor : BaseExtractor
         }
 
         var tempDiv = Document.CreateElement("div");
-        tempDiv.InnerHtml = postContent;
-        var text = tempDiv.TextContent.Trim();
+        tempDiv.AppendChild(DefuddleDom.ParseHtml(Document, postContent));
+        var text = tempDiv.TextContent.TrimJs();
         return s_whitespace.Replace(text.Length > 140 ? text.Substring(0, 140) : text, " ");
-    }
-
-    // Maps to the toISOString().split('T')[0] of a parsed date. An unparseable date is a RangeError upstream.
-    private static string ToIsoDate(string value)
-    {
-        if (
-            !DateTimeOffset.TryParse(
-                value,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal,
-                out var date
-            )
-        )
-        {
-            throw new FormatException($"Invalid time value: {value}");
-        }
-
-        return date.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     private static List<CommentData> CollectOldRedditComments(IElement container, int depth = 0)
@@ -521,11 +551,13 @@ internal sealed class RedditExtractor : BaseExtractor
         {
             var author = comment.GetAttribute("data-author") ?? string.Empty;
             var permalink = comment.GetAttribute("data-permalink") ?? string.Empty;
-            var score = comment.QuerySelector(".entry .tagline .score.unvoted")?.TextContent.Trim()
+            var score = comment
+                .QuerySelector(".entry .tagline .score.unvoted")
+                ?.TextContent.TrimJs()
                 ?? string.Empty;
             var timeEl = comment.QuerySelector(".entry .tagline time[datetime]");
             var datetime = timeEl?.GetAttribute("datetime") ?? string.Empty;
-            var date = datetime.Length > 0 ? ToIsoDate(datetime) : string.Empty;
+            var date = datetime.Length > 0 ? DefuddleDom.ToIsoDateString(datetime) : string.Empty;
             var bodyEl = comment.QuerySelector(".entry .usertext-body .md");
             var body = bodyEl?.InnerHtml ?? string.Empty;
 
@@ -558,7 +590,7 @@ internal sealed class RedditExtractor : BaseExtractor
         foreach (var comment in comments)
         {
             var depth = int.TryParse(
-                comment.GetAttribute("depth"),
+                s_leadingInteger.Match(comment.GetAttribute("depth") ?? string.Empty).Value,
                 NumberStyles.Integer,
                 CultureInfo.InvariantCulture,
                 out var parsedDepth
@@ -575,7 +607,9 @@ internal sealed class RedditExtractor : BaseExtractor
             var timestamp = !string.IsNullOrEmpty(created)
                 ? created
                 : comment.QuerySelector("time")?.GetAttribute("datetime") ?? string.Empty;
-            var date = !string.IsNullOrEmpty(timestamp) ? ToIsoDate(timestamp!) : string.Empty;
+            var date = !string.IsNullOrEmpty(timestamp)
+                ? DefuddleDom.ToIsoDateString(timestamp!)
+                : string.Empty;
 
             commentData.Add(
                 new CommentData
