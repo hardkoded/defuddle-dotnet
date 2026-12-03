@@ -1154,10 +1154,18 @@ internal static class DefuddleMathBase
             {
                 if (!noDoubleDollar && i + 1 < text.Length && text[i + 1] == '$')
                 {
-                    var close = i + 3 <= text.Length ? text.IndexOf("$$", i + 3, StringComparison.Ordinal) : -1;
+                    var close =
+                        i + 3 <= text.Length
+                            ? text.IndexOf("$$", i + 3, StringComparison.Ordinal)
+                            : -1;
                     if (close >= 0)
                     {
-                        yield return new LatexMatch(LatexDelimiter.DoubleDollar, i, close + 2 - i, text.Substring(i + 2, close - i - 2));
+                        yield return new LatexMatch(
+                            LatexDelimiter.DoubleDollar,
+                            i,
+                            close + 2 - i,
+                            text.Substring(i + 2, close - i - 2)
+                        );
                         i = close + 2;
                         continue;
                     }
@@ -1168,7 +1176,12 @@ internal static class DefuddleMathBase
                 var dollar = s_latexDollarRe.Match(text, i);
                 if (dollar.Success)
                 {
-                    yield return new LatexMatch(LatexDelimiter.Dollar, i, dollar.Length, dollar.Groups[1].Value);
+                    yield return new LatexMatch(
+                        LatexDelimiter.Dollar,
+                        i,
+                        dollar.Length,
+                        dollar.Groups[1].Value
+                    );
                     i += dollar.Length;
                     continue;
                 }
@@ -1178,10 +1191,18 @@ internal static class DefuddleMathBase
                 var next = text[i + 1];
                 if (next == '[' && !noBracket)
                 {
-                    var close = i + 3 <= text.Length ? text.IndexOf("\\]", i + 3, StringComparison.Ordinal) : -1;
+                    var close =
+                        i + 3 <= text.Length
+                            ? text.IndexOf("\\]", i + 3, StringComparison.Ordinal)
+                            : -1;
                     if (close >= 0)
                     {
-                        yield return new LatexMatch(LatexDelimiter.Bracket, i, close + 2 - i, text.Substring(i + 2, close - i - 2));
+                        yield return new LatexMatch(
+                            LatexDelimiter.Bracket,
+                            i,
+                            close + 2 - i,
+                            text.Substring(i + 2, close - i - 2)
+                        );
                         i = close + 2;
                         continue;
                     }
@@ -1190,10 +1211,18 @@ internal static class DefuddleMathBase
                 }
                 else if (next == '(' && !noParen)
                 {
-                    var close = i + 3 <= text.Length ? text.IndexOf("\\)", i + 3, StringComparison.Ordinal) : -1;
+                    var close =
+                        i + 3 <= text.Length
+                            ? text.IndexOf("\\)", i + 3, StringComparison.Ordinal)
+                            : -1;
                     if (close >= 0)
                     {
-                        yield return new LatexMatch(LatexDelimiter.Paren, i, close + 2 - i, text.Substring(i + 2, close - i - 2));
+                        yield return new LatexMatch(
+                            LatexDelimiter.Paren,
+                            i,
+                            close + 2 - i,
+                            text.Substring(i + 2, close - i - 2)
+                        );
                         i = close + 2;
                         continue;
                     }
@@ -1214,7 +1243,12 @@ internal static class DefuddleMathBase
         Paren,
     }
 
-    private readonly record struct LatexMatch(LatexDelimiter Kind, int Index, int Length, string Content);
+    private readonly record struct LatexMatch(
+        LatexDelimiter Kind,
+        int Index,
+        int Length,
+        string Content
+    );
 
     private sealed class LatexPart(string? text, string? latex, bool isBlock)
     {

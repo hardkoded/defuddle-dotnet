@@ -368,7 +368,9 @@ public sealed partial class DefuddleParser
     {
         var entries = new List<string>();
         var first = true;
-        foreach (var match in DefuddleDom.SrcsetEntries(DefuddleDom.ThroughLastSrcsetDescriptor(srcset)))
+        foreach (
+            var match in DefuddleDom.SrcsetEntries(DefuddleDom.ThroughLastSrcsetDescriptor(srcset))
+        )
         {
             var url = match.Url.TrimJs();
             if (!first)

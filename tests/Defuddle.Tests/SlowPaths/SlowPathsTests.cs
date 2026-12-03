@@ -38,10 +38,7 @@ public sealed class SlowPathsTests
     {
         var text = string.Concat(Enumerable.Repeat("a \\( b $$ c \\[ d $ ", 4000));
 
-        var elapsed = Parse(
-            "<p>" + text + "</p>",
-            "<script>MathJax = { tex: {} }</script>"
-        );
+        var elapsed = Parse("<p>" + text + "</p>", "<script>MathJax = { tex: {} }</script>");
 
         Assert.True(elapsed < s_limit, $"took {elapsed}");
     }

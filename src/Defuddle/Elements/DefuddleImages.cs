@@ -923,7 +923,9 @@ internal static class DefuddleImages
         var lastIndex = 0;
         string? bestUrl = null;
         double bestSize = -1;
-        foreach (var match in DefuddleDom.SrcsetEntries(DefuddleDom.ThroughLastSrcsetDescriptor(trimmed)))
+        foreach (
+            var match in DefuddleDom.SrcsetEntries(DefuddleDom.ThroughLastSrcsetDescriptor(trimmed))
+        )
         {
             var url = match.Url.TrimJs();
             if (lastIndex > 0)

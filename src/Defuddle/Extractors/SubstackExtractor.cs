@@ -352,7 +352,10 @@ internal sealed class SubstackExtractor : BaseExtractor
                 }
 
                 first = false;
-                var width = double.Parse(match.Descriptor.TrimEnd('w'), CultureInfo.InvariantCulture);
+                var width = double.Parse(
+                    match.Descriptor.TrimEnd('w'),
+                    CultureInfo.InvariantCulture
+                );
                 if (url.Length > 0 && width > bestWidth)
                 {
                     bestWidth = width;
