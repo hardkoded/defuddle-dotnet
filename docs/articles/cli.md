@@ -82,6 +82,13 @@ The tool reads `HTTPS_PROXY` (for `https` URLs), `HTTP_PROXY`, and `ALL_PROXY`, 
 
 These variables apply to the download of the page. Requests that site extractors make use the default `HttpClient` of .NET.
 
+## Differences from the Node CLI
+
+The help layout, the `commander` error messages and the file error messages match upstream's `defuddle` 0.19.13 CLI; they were compared side by side with `commander` 12.1. Two differences are on purpose:
+
+- `--version` prints the version of this .NET package, not the upstream version.
+- Node's `fetch` sends `Accept-Language: *` when `--lang` is not set. The .NET `HttpClient` sends no `Accept-Language` header.
+
 ## Errors and exit codes
 
 The exit code is `0` on success and `1` on any error. Errors are written to standard error:
