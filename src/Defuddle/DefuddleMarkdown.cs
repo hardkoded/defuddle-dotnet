@@ -6,7 +6,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Dom;
 
 namespace Defuddle;
 
@@ -82,11 +81,88 @@ internal static class DefuddleMarkdown
         RegexOptions.None,
         RegexTimeout
     );
+    private static readonly Regex EmptyLinkLine = new(
+        @"^[ \t]*(?<!!)\[\]\([^)]+\)[ \t]*\n",
+        RegexOptions.Multiline,
+        RegexTimeout
+    );
     private static readonly Regex EmptyLink = new(
-        @"\n*(?<!!)\[\]\([^)]+\)\n*",
+        @"(?<!!)\[\]\([^)]+\)",
         RegexOptions.None,
         RegexTimeout
     );
+    private static readonly Regex ListMarker = new(
+        @"^\s*(?:[-*+]|[0-9]+[.)])\s",
+        RegexOptions.None,
+        RegexTimeout
+    );
+
+    // Inline math opens with $ before a non-space and closes with $ after one, not before a digit, so
+    // `$10<br>Children $5` isn't math.
+    private static readonly Regex CellOneLine = new(
+        @"```[\s\S]*?```|\$\$[\s\S]*?\$\$|\$(?=\S)(?:[^$]*?\S)?\$(?![0-9])",
+        RegexOptions.None,
+        RegexTimeout
+    );
+    private static readonly Regex NewlineRun = new(@"\n+", RegexOptions.None, RegexTimeout);
+    private static readonly Regex TrailingNewlines = new(@"\n+\z", RegexOptions.None, RegexTimeout);
+    private static readonly Regex InputTag = new(@"<input[^>]*>", RegexOptions.None, RegexTimeout);
+    private static readonly Regex FootnoteSuffix = new(
+        @"-[0-9]+\z",
+        RegexOptions.None,
+        RegexTimeout
+    );
+    private static readonly Regex NbspEntity = new(
+        @"&amp;nbsp;|&nbsp;",
+        RegexOptions.None,
+        RegexTimeout
+    );
+
+    // A fence delimiter, after any blockquote markers and list indentation. Maps to FENCE_LINE of
+    // utils/code-fences.ts.
+    private static readonly Regex FenceLine = new(
+        @"^(?:[ \t]*>)*[ \t]*(`{3,}|~{3,})([^\r\n]*)\r?\z",
+        RegexOptions.None,
+        RegexTimeout
+    );
+
+    // Invalid CommonMark names expose the tag as Markdown text.
+    private static readonly Regex HtmlTagName = new(
+        @"^[A-Za-z][A-Za-z0-9-]*\z",
+        RegexOptions.None,
+        RegexTimeout
+    );
+    private static readonly Regex HtmlAttributeName = new(
+        @"^[A-Za-z_:][A-Za-z0-9_.:-]*\z",
+        RegexOptions.None,
+        RegexTimeout
+    );
+
+    // Inline HTML still parses Markdown; blank lines end HTML blocks.
+    private static readonly Regex MarkdownUnsafeChars = new(
+        @"[\n\r&<>""'`\\\[\]]",
+        RegexOptions.None,
+        RegexTimeout
+    );
+
+    private static readonly HashSet<string> VoidElements = new(StringComparer.Ordinal)
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    };
+
     private static readonly Regex BangBeforeImage = new(
         @"!(?=!\[|\[!\[)",
         RegexOptions.None,
@@ -134,7 +210,7 @@ internal static class DefuddleMarkdown
         RegexTimeout
     );
     private static readonly Regex LanguageClass = new(
-        @"language-(\w+)",
+        @"language-([A-Za-z0-9_]+)",
         RegexOptions.None,
         RegexTimeout
     );
@@ -255,25 +331,128 @@ internal static class DefuddleMarkdown
                 markdown = markdown.Substring(titleMatch.Length);
             }
 
-            // Remove empty links such as [](example.com), with the surrounding newlines, but not image links.
-            markdown = EmptyLink.Replace(markdown, string.Empty);
+            markdown = TransformOutsideCodeFences(markdown, text =>
+            {
+                // Remove empty links such as [](example.com), and the lines they leave empty, but not
+                // image links.
+                text = EmptyLinkLine.Replace(text, string.Empty);
+                text = EmptyLink.Replace(text, string.Empty);
 
-            // Add a space between an exclamation mark and image syntax, so "Yey!![IMG](url)"
-            // does not read as part of the image markup.
-            markdown = BangBeforeImage.Replace(markdown, "! ");
+                // Add a space between an exclamation mark and image syntax, so "Yey!![IMG](url)"
+                // does not read as part of the image markup.
+                text = BangBeforeImage.Replace(text, "! ");
 
-            // Remove consecutive newlines more than two.
-            markdown = ThreeNewlines.Replace(markdown, "\n\n");
+                // Remove consecutive newlines more than two.
+                text = ThreeNewlines.Replace(text, "\n\n");
 
-            // Collapse runs of blank blockquote lines that start with a >.
-            markdown = BlankQuoteLineRun.Replace(markdown, "$1");
+                // Collapse runs of blank blockquote lines that start with a >.
+                return BlankQuoteLineRun.Replace(text, "$1");
+            });
             return markdown.TrimJs();
         }
         catch (Exception exception)
             when (exception is not OperationCanceledException and not OutOfMemoryException)
         {
-            return PartialConversionPrefix + " Original HTML:\n\n" + content;
+            var fence = new string('`', Math.Max(3, LongestBacktickRun(content) + 1));
+            return PartialConversionPrefix
+                + ". Original HTML:\n\n"
+                + fence
+                + "html\n"
+                + content
+                + "\n"
+                + fence;
         }
+    }
+
+    // Marks the lines of a Markdown document that belong to fenced code blocks, delimiters included. Maps to
+    // fencedLines of utils/code-fences.ts.
+    internal static bool[] FencedLines(IReadOnlyList<string> lines)
+    {
+        string? openFence = null;
+        var result = new bool[lines.Count];
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var match = FenceLine.Match(lines[i]);
+            if (openFence == null)
+            {
+                // A backtick fence's info string can't hold a backtick, so "```a```" is inline code.
+                if (
+                    match.Success
+                    && !(match.Groups[1].Value[0] == '`' && match.Groups[2].Value.Contains('`'))
+                )
+                {
+                    openFence = match.Groups[1].Value;
+                }
+
+                result[i] = openFence != null;
+                continue;
+            }
+
+            if (
+                match.Success
+                && match.Groups[1].Value[0] == openFence[0]
+                && match.Groups[1].Length >= openFence.Length
+                && match.Groups[2].Value.TrimJs().Length == 0
+            )
+            {
+                openFence = null;
+            }
+
+            result[i] = true;
+        }
+
+        return result;
+    }
+
+    // Applies a text transform to a Markdown document without changing its fenced code blocks. Maps to
+    // transformOutsideCodeFences of utils/code-fences.ts.
+    internal static string TransformOutsideCodeFences(
+        string markdown,
+        Func<string, string> transform
+    )
+    {
+        var lines = markdown.Split('\n');
+        var inFence = FencedLines(lines);
+        if (Array.IndexOf(inFence, true) < 0)
+        {
+            return transform(markdown);
+        }
+
+        // A private use character that the document does not contain.
+        var privateUse = ((char)0xE000).ToString();
+        var marker = privateUse;
+        while (markdown.Contains(marker))
+        {
+            marker += privateUse;
+        }
+
+        var blocks = new Dictionary<string, string>(StringComparer.Ordinal);
+        var outside = new List<string>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (!inFence[i])
+            {
+                outside.Add(lines[i]);
+                continue;
+            }
+
+            var start = i;
+            while (i + 1 < lines.Length && inFence[i + 1])
+            {
+                i++;
+            }
+
+            var placeholder = marker + blocks.Count.ToString(CultureInfo.InvariantCulture) + marker;
+            outside.Add(placeholder);
+            blocks[placeholder] = string.Join("\n", lines, start, i - start + 1);
+        }
+
+        return string.Join(
+            "\n",
+            transform(string.Join("\n", outside))
+                .Split('\n')
+                .Select(line => blocks.TryGetValue(line, out var block) ? block : line)
+        );
     }
 
     private static string EscapeEntityLike(string value) => EntityLike.Replace(value, "&amp;");
@@ -316,9 +495,9 @@ internal static class DefuddleMarkdown
     {
         try
         {
-            return Uri.UnescapeDataString(fragment);
+            return DefuddleMathBase.DecodeUriComponent(fragment);
         }
-        catch (Exception exception) when (exception is UriFormatException)
+        catch (UriFormatException)
         {
             return fragment;
         }
@@ -379,6 +558,72 @@ internal static class DefuddleMarkdown
 
     private static string FormatEmbed(string url) =>
         "\n![](" + FormatMarkdownLinkDestination(url) + ")\n";
+
+    // The href of a link around the image inside the figure, if any.
+    private static string GetImageLinkHref(IElement img, IElement figure)
+    {
+        for (var parent = img.Parent; parent != null && parent != figure; parent = parent.Parent)
+        {
+            if (parent is IElement element && TurndownDom.NodeName(element) == "A")
+            {
+                return element.GetAttribute("href") ?? string.Empty;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string EncodeMarkdownUnsafe(string value) =>
+        MarkdownUnsafeChars.Replace(value, match =>
+            "&#" + ((int)match.Value[0]).ToString(CultureInfo.InvariantCulture) + ";"
+        );
+
+    private static string SerializeInertHtml(INode node)
+    {
+        if (node.NodeType == NodeType.Text)
+        {
+            return EncodeMarkdownUnsafe(node.TextContent);
+        }
+
+        if (node is not IElement element)
+        {
+            return string.Empty;
+        }
+
+        var localName = element.LocalName;
+        var lowerName = localName.ToLowerInvariant();
+        if (lowerName is "noembed" or "noframes")
+        {
+            return string.Empty;
+        }
+
+        var children = string.Concat(element.ChildNodes.Select(SerializeInertHtml));
+
+        // Raw-text elements are replaced so character references are decoded.
+        var name = lowerName is "xmp" or "plaintext" ? "pre" : localName;
+        if (!HtmlTagName.IsMatch(name))
+        {
+            return children;
+        }
+
+        var attributes = string.Concat(
+            element
+                .Attributes.Where(attribute => HtmlAttributeName.IsMatch(attribute.Name))
+                .Select(attribute =>
+                    " " + attribute.Name + "=\"" + EncodeMarkdownUnsafe(attribute.Value) + "\""
+                )
+        );
+        return VoidElements.Contains(name.ToLowerInvariant())
+            ? "<" + name + attributes + ">"
+            : "<" + name + attributes + ">" + children + "</" + name + ">";
+    }
+
+    // Direct conversion can receive unsanitized HTML.
+    private static string SanitizedOuterHtml(IElement element)
+    {
+        var clone = (IElement)element.Clone(true);
+        return DefuddleDom.StripUnsafeElements(clone) ? string.Empty : SerializeInertHtml(clone);
+    }
 
     private static string GetBestImageSrc(IElement node)
     {
@@ -457,6 +702,11 @@ internal static class DefuddleMarkdown
                 CodeBlockStyle = "fenced",
                 EmDelimiter = "*",
                 PreformattedCode = true,
+                KeepReplacement = (_, node, _) =>
+                {
+                    var html = SanitizedOuterHtml((IElement)node);
+                    return TurndownService.IsBlock(node) ? "\n\n" + html + "\n\n" : html;
+                },
             }
         );
 
@@ -509,11 +759,22 @@ internal static class DefuddleMarkdown
                     // Remove trailing newlines/spaces from content.
                     content = content.TrimJs();
 
-                    // Add a newline before the list if it's a top-level list.
+                    // A ul/ol directly inside another ul/ol (not in a li).
                     var parentName =
                         node.Parent == null ? string.Empty : TurndownDom.NodeName(node.Parent);
-                    var isTopLevel = !(parentName == "UL" || parentName == "OL");
-                    return (isTopLevel ? "\n" : string.Empty) + content + "\n";
+                    if (parentName == "UL" || parentName == "OL")
+                    {
+                        // Tab indentation for malformed markup.
+                        return string.Join(
+                                "\n",
+                                content
+                                    .Split('\n')
+                                    .Select(line => line.Length > 0 ? "\t" + line : line)
+                            ) + "\n";
+                    }
+
+                    // Add a newline before the list if it's a top-level list.
+                    return "\n" + content + "\n";
                 },
                 "ul",
                 "ol"
@@ -528,9 +789,16 @@ internal static class DefuddleMarkdown
                 (content, node, _) =>
                 {
                     var element = (IElement)node;
-                    var img = element.QuerySelector("img");
+
+                    // A gallery's own figures convert one by one.
+                    if (element.QuerySelector("figure") != null)
+                    {
+                        return content;
+                    }
+
+                    var images = element.QuerySelectorAll("img").ToList();
                     var figcaption = element.QuerySelector("figcaption");
-                    if (img == null)
+                    if (images.Count == 0)
                     {
                         return content;
                     }
@@ -559,8 +827,26 @@ internal static class DefuddleMarkdown
                         return content;
                     }
 
-                    var alt = EscapeInlineText(img.GetAttribute("alt") ?? string.Empty);
-                    var src = FormatMarkdownLinkDestination(GetBestImageSrc(img));
+                    var imageMarkdown = string.Join(
+                        "\n\n",
+                        images
+                            .Select(img =>
+                            {
+                                var alt = EscapeInlineText(img.GetAttribute("alt") ?? string.Empty);
+                                var src = FormatMarkdownLinkDestination(GetBestImageSrc(img));
+                                if (src.Length == 0)
+                                {
+                                    return alt;
+                                }
+
+                                var href = GetImageLinkHref(img, element);
+                                var image = "![" + alt + "](" + src + ")";
+                                return href.Length > 0
+                                    ? "[" + image + "](" + FormatMarkdownLinkDestination(href) + ")"
+                                    : image;
+                            })
+                            .Where(image => image.Length > 0)
+                    );
                     var caption = string.Empty;
                     if (figcaption != null)
                     {
@@ -572,10 +858,7 @@ internal static class DefuddleMarkdown
                         caption = (EscapeInlineText(tagText) + " " + captionMarkdown).TrimJs();
                     }
 
-                    return (src.Length > 0 ? "![" + alt + "](" + src + ")" : alt)
-                        + "\n\n"
-                        + caption
-                        + "\n\n";
+                    return imageMarkdown + "\n\n" + caption + "\n\n";
                 },
                 "figure"
             )
@@ -776,13 +1059,7 @@ internal static class DefuddleMarkdown
                     var primaryId =
                         linkedId.Length > 0 ? linkedId
                         : ownerDocument?.GetElementById("fn:" + referenceId) != null ? referenceId
-                        : Regex.Replace(
-                            referenceId,
-                            @"-[0-9]+\z",
-                            string.Empty,
-                            RegexOptions.None,
-                            RegexTimeout
-                        );
+                        : FootnoteSuffix.Replace(referenceId, string.Empty);
                     return "[^" + FormatFootnoteId(primaryId) + "]";
                 }
             )
@@ -1028,60 +1305,87 @@ internal static class DefuddleMarkdown
         return parent == ancestor;
     }
 
-    private static string ListItemReplacement(string content, INode node, TurndownOptions options)
+    // A task list item starts with its checkbox, directly or inside a loose item's first paragraph. The
+    // task-list-item class doesn't survive the attribute strip, so the position is what marks it.
+    private static IElement? GetLeadingCheckbox(IElement li)
     {
-        var element = (IElement)node;
-
-        // Handle task list items.
-        var isTaskListItem = element.ClassList.Contains("task-list-item");
-        var checkbox = element.QuerySelector("input[type=\"checkbox\"]");
-        var taskListMarker = string.Empty;
-        if (isTaskListItem && checkbox != null)
+        var parent = li;
+        for (var depth = 0; depth < 2; depth++)
         {
-            // Remove the checkbox from the content since we add a markdown checkbox.
-            content = Regex.Replace(
-                content,
-                "<input[^>]*>",
-                string.Empty,
-                RegexOptions.None,
-                RegexTimeout
+            var first = parent.ChildNodes.FirstOrDefault(child =>
+                !(child.NodeType == NodeType.Text && child.TextContent.TrimJs().Length == 0)
             );
-            taskListMarker =
-                checkbox.GetAttribute("checked") != null
-                && checkbox.GetAttribute("checked")!.Length > 0
-                    ? "[x] "
-                    : "[ ] ";
+            if (first is not IElement element)
+            {
+                return null;
+            }
+
+            var name = TurndownDom.NodeName(element);
+            if (name == "INPUT")
+            {
+                return string.Equals(
+                    element.GetAttribute("type"),
+                    "checkbox",
+                    StringComparison.OrdinalIgnoreCase
+                )
+                    ? element
+                    : null;
+            }
+
+            if (name != "P")
+            {
+                return null;
+            }
+
+            parent = element;
         }
 
-        content = string.Join(
-            "\n\t",
-            content.TrimEnd('\n').Split('\n').Where(line => line.Length > 0)
-        );
+        return null;
+    }
+
+    private static string ListItemReplacement(string content, INode node, TurndownOptions options)
+    {
+        // Handle task list items.
+        var checkbox = GetLeadingCheckbox((IElement)node);
+        var taskListMarker = string.Empty;
+        if (checkbox != null)
+        {
+            // Remove the checkbox from the content since we add a markdown checkbox.
+            content = InputTag.Replace(content, string.Empty, 1);
+            taskListMarker = checkbox.HasAttribute("checked") ? "[x] " : "[ ] ";
+        }
+
+        var lines = TrailingNewlines.Replace(content, string.Empty).Split('\n');
+        var inFence = FencedLines(lines);
+
+        // Keep one blank line between the item's blocks, so a paragraph, quote, table or code block after
+        // the first line stays its own block. A nested list can follow its line directly, which keeps
+        // tight lists tight. The lines are walked backwards to know the next line with content.
+        var kept = new List<string>(lines.Length);
+        string? next = null;
+        for (var i = lines.Length - 1; i >= 0; i--)
+        {
+            var line = lines[i];
+            if (line.Length > 0 || inFence[i])
+            {
+                kept.Add(i == 0 ? line : "\t" + line);
+            }
+            else if (i > 0 && lines[i - 1].Length > 0 && next != null && !ListMarker.IsMatch(next))
+            {
+                kept.Add(string.Empty);
+            }
+
+            if (line.Length > 0)
+            {
+                next = line;
+            }
+        }
+
+        kept.Reverse();
+        content = string.Join("\n", kept);
 
         var prefix = options.BulletListMarker + " ";
         var parent = node.Parent;
-
-        // Calculate the nesting level.
-        var level = 0;
-        var currentParent = node.Parent;
-        while (currentParent is IElement)
-        {
-            var name = TurndownDom.NodeName(currentParent);
-            if (name == "UL" || name == "OL")
-            {
-                level++;
-            }
-            else if (name != "LI")
-            {
-                break;
-            }
-
-            currentParent = currentParent.Parent;
-        }
-
-        // Add tab indentation based on nesting level, ensuring it is never negative.
-        var indentLevel = Math.Max(0, level - 1);
-        prefix = new string('\t', indentLevel) + prefix;
 
         if (parent is IElement parentElement && TurndownDom.NodeName(parent) == "OL")
         {
@@ -1111,10 +1415,7 @@ internal static class DefuddleMarkdown
                     : double.NaN;
             }
 
-            prefix =
-                new string('\t', Math.Max(0, level - 1))
-                + number.ToString(CultureInfo.InvariantCulture)
-                + ". ";
+            prefix = number.ToString(CultureInfo.InvariantCulture) + ". ";
         }
 
         return prefix
@@ -1148,6 +1449,16 @@ internal static class DefuddleMarkdown
         var directCells = node.QuerySelectorAll("td, th")
             .Where(el => IsDirectTableChild(el, node))
             .ToList();
+
+        var captionElement = node.Children.FirstOrDefault(child =>
+            TurndownDom.NodeName(child) == "CAPTION"
+        );
+        var caption =
+            captionElement != null
+                ? turndownService.Turndown(captionElement.InnerHtml).TrimJs()
+                : string.Empty;
+        var captionPrefix = caption.Length > 0 ? caption + "\n\n" : string.Empty;
+
         if (hasNestedTables || directCells.Count <= 1)
         {
             var directRows = node.QuerySelectorAll("tr")
@@ -1165,6 +1476,7 @@ internal static class DefuddleMarkdown
             if (isSingleColumn || hasNestedTables)
             {
                 return "\n\n"
+                    + captionPrefix
                     + turndownService.Turndown(
                         string.Concat(directCells.Select(cell => cell.InnerHtml))
                     )
@@ -1180,32 +1492,14 @@ internal static class DefuddleMarkdown
             return "\n\n" + CleanupTableHtml(node) + "\n\n";
         }
 
-        // Process simple tables.
-        var rowElements =
-            node is IHtmlTableElement table && table.Rows.Length > 0
-                ? table.Rows.Cast<IElement>().ToList()
-                : node.QuerySelectorAll("tr").Where(tr => IsDirectTableChild(tr, node)).ToList();
-        var rows = rowElements
+        // Process simple tables. As upstream's DOM, the rows and cells are all the descendants in document
+        // order (there are no nested tables here).
+        var rows = node.QuerySelectorAll("tr")
             .Select(row =>
-            {
-                var cellElements =
-                    row is IHtmlTableRowElement tableRow && tableRow.Cells.Length > 0
-                        ? tableRow.Cells.Cast<IElement>().ToList()
-                        : row.QuerySelectorAll("td, th").Where(cell => cell.Parent == row).ToList();
-                return cellElements
-                    .Select(cell =>
-                    {
-                        // Remove newlines and trim the content.
-                        var cellContent = turndownService
-                            .Turndown(cell.InnerHtml)
-                            .Replace("\n", " ")
-                            .TrimJs();
-
-                        // Escape pipe characters.
-                        return cellContent.Replace("|", "\\|");
-                    })
-                    .ToList();
-            })
+                row.QuerySelectorAll("td, th")
+                    .Select(cell => FormatCell(turndownService.Turndown(cell.InnerHtml)))
+                    .ToList()
+            )
             .ToList();
         if (rows.Count == 0)
         {
@@ -1232,7 +1526,26 @@ internal static class DefuddleMarkdown
             "\n",
             new[] { FormatRow(rows[0]), separatorRow }.Concat(rows.Skip(1).Select(FormatRow))
         );
-        return "\n\n" + tableContent + "\n\n";
+        return "\n\n" + captionPrefix + tableContent + "\n\n";
+    }
+
+    // A Markdown table row is one line, so a cell's lines join with <br>, except inside math and code,
+    // which stay on one line.
+    private static string FormatCell(string markdown)
+    {
+        var oneLineSegments = CellOneLine.Replace(markdown, segment =>
+            LeadingSpaces.Replace(segment.Value, " ")
+        );
+        var joined = string.Join(
+            "<br>",
+            NewlineRun
+                .Split(oneLineSegments)
+                .Select(line => line.TrimJs())
+                .Where(line => line.Length > 0)
+        );
+
+        // Escape pipe characters.
+        return joined.Replace("|", "\\|");
     }
 
     private static string HandleNestedEquations(IElement element)
@@ -1269,9 +1582,9 @@ internal static class DefuddleMarkdown
         // Clean a clone of the table to avoid modifying the original DOM.
         var tableClone = (IElement)element.Clone(true);
         CleanElement(tableClone);
-
-        // Entity decoding here would turn literal text into HTML.
-        return tableClone.OuterHtml;
+        return DefuddleDom.StripUnsafeElements(tableClone)
+            ? string.Empty
+            : SerializeInertHtml(tableClone);
     }
 
     private static void CleanElement(IElement element)
@@ -1379,8 +1692,16 @@ internal static class DefuddleMarkdown
             return alttext!.TrimJs();
         }
 
-        // Upstream converts MathML to LaTeX with the optional mathml-to-latex package, which is not
-        // available in every runtime. Without it, the conversion fails silently and falls through.
+        // Fallback: convert MathML to LaTeX for renderers like MathJax SVG that embed no LaTeX.
+        if (TurndownDom.NodeName(element).ToLowerInvariant() == "math" && hasMathMl)
+        {
+            var converted = ConvertMathMlToLatex(element);
+            if (converted.Length > 0)
+            {
+                return converted;
+            }
+        }
+
         if (!string.IsNullOrEmpty(latex))
         {
             return latex!.TrimJs();
@@ -1392,6 +1713,21 @@ internal static class DefuddleMarkdown
         }
 
         return string.Empty;
+    }
+
+    private static string ConvertMathMlToLatex(IElement element)
+    {
+        try
+        {
+            return DefuddleMathMlToLatex
+                .Convert(NbspEntity.Replace(element.OuterHtml, "&#xA0;"))
+                .TrimJs();
+        }
+        catch (FormatException)
+        {
+            // The conversion failed.
+            return string.Empty;
+        }
     }
 
     private static bool HasMathMlChildren(IElement element) =>

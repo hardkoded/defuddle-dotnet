@@ -1000,7 +1000,7 @@ internal static class DefuddleMathBase
     }
 
     // Strict decodeURIComponent: malformed escapes and invalid UTF-8 throw, like a JavaScript URIError.
-    private static string DecodeUriComponent(string value)
+    internal static string DecodeUriComponent(string value)
     {
         var builder = new StringBuilder(value.Length);
         var bytes = new List<byte>();
