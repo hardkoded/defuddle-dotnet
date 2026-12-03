@@ -15,6 +15,7 @@ Every C# file starts with this header:
 The full table is in [docs/articles/migrating.md](docs/articles/migrating.md). In short: `camelCase` options become PascalCase properties, `parseAsync` becomes `ParseAsync` and takes a `CancellationToken`, `fetch` becomes `HttpClient`, and the DOM is AngleSharp.
 
 `src/` builds for `net10.0` and `netstandard2.0`. Use a polyfill from `src/Polyfill` when a newer API is missing on `netstandard2.0`.
+The tests run on `net10.0`, and on `net472` (which uses the `netstandard2.0` build) on Windows. On another OS, pass `-p:TestNetFramework=true` to add `net472`; it needs Mono to run. CI runs the `net472` tests in the `test-netstandard2-0` job.
 
 ## Build and test
 

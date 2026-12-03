@@ -37,3 +37,17 @@ jobs:
           git diff --exit-code -- '*.md' || { echo "::error::README.md or docs/articles is out of date. Run dotnet build and commit the result."; exit 1; }
       - name: Test
         run: dotnet test Defuddle.slnx -c Release --nologo --blame-hang-timeout 10m --blame-hang-dump-type none
+
+  # The library also ships a netstandard2.0 build. The tests run it through net472.
+  test-netstandard2-0:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Test (net472, runs the netstandard2.0 build)
+        run: dotnet test tests/Defuddle.Tests -f net472 -c Release --nologo --blame-hang-timeout 10m --blame-hang-dump-type none
