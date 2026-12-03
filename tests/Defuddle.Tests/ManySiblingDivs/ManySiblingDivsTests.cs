@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Diagnostics;
+using AngleSharp.Html.Parser;
 
 namespace Defuddle.Tests.ManySiblingDivs;
 
@@ -29,5 +30,38 @@ public sealed class ManySiblingDivsTests
         Assert.Contains("Hello world", result.Content);
         // Before the fix this took 90 seconds or more.
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(30), $"Took {timer.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("<div>sibling {0} text</div>", 5)]
+    [InlineData("<div>sibling {0} text</div>", 127)]
+    [InlineData("<div>sibling {0} text</div>", 128)]
+    [InlineData("<div>sibling {0} text</div>", 300)]
+    [InlineData("<div></div><div>sibling {0} text</div>", 300)]
+    [InlineData("<div><div>sibling {0} text</div></div>", 300)]
+    [InlineData("<div><p>sibling {0} text</p></div>", 300)]
+    [InlineData("<em>sibling {0} text</em>", 127)]
+    [InlineData("<em>sibling {0} text</em>", 300)]
+    public async Task KeepsTheSameOutputForFewAndManySiblings(string sibling, int count)
+    {
+        var html =
+            "<html><body><article><p>Hello world text that is long enough to count as content.</p>"
+            + string.Concat(Enumerable.Range(0, count).Select(i => string.Format(sibling, i)))
+            + "</article></body></html>";
+
+        var result = await DefuddleParser.ParseHtmlAsync(html);
+
+        // The bulk path for many siblings must give the same text, in the same order, as editing them one at a time.
+        var document = await new HtmlParser().ParseDocumentAsync(result.Content);
+        var text = string.Join(
+            " ",
+            document.Body!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+        );
+        var expected = string.Join(
+            " ",
+            Enumerable.Range(0, count).Select(i => $"sibling {i} text")
+        );
+        Assert.Contains(expected, text);
+        Assert.Equal(count, document.Body.TextContent.Split("sibling").Length - 1);
     }
 }

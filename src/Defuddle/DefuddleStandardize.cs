@@ -31,6 +31,10 @@ internal static class DefuddleStandardize
         StripExtraBrElements(element);
     }
 
+    // From this many siblings on, edits to a parent's child list are collected and applied in one pass, because AngleSharp's
+    // single-node edits cost time proportional to the number of siblings. .NET-only.
+    private const int BulkSiblingThreshold = 128;
+
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(2);
 
     // JavaScript \s: .NET's \s differs (it includes U+0085 and leaves out U+FEFF).
@@ -1509,6 +1513,7 @@ internal static class DefuddleStandardize
             if (!isBlockElement)
             {
                 var children = el.ChildNodes.ToList();
+                var separated = new HashSet<INode>();
                 for (var i = 0; i < children.Count - 1; i++)
                 {
                     var current = children[i];
@@ -1556,9 +1561,29 @@ internal static class DefuddleStandardize
                             && !hasSpace
                         )
                         {
-                            el.InsertBefore(doc.CreateTextNode(" "), next);
+                            if (children.Count < BulkSiblingThreshold)
+                            {
+                                el.InsertBefore(doc.CreateTextNode(" "), next);
+                            }
+                            else
+                            {
+                                separated.Add(next);
+                            }
                         }
                     }
+                }
+
+                // Inserting the separators one at a time is quadratic on a parent with many children.
+                if (separated.Count > 0)
+                {
+                    DefuddleDom.RebuildChildren(
+                        el,
+                        children.SelectMany(child =>
+                            separated.Contains(child)
+                                ? new[] { doc.CreateTextNode(" "), child }
+                                : [child]
+                        )
+                    );
                 }
             }
         }
@@ -2145,9 +2170,51 @@ internal static class DefuddleStandardize
             parent.RemoveChild(el);
         }
 
-        // Processes a single element
-        bool ProcessElement(IElement el)
+        // Processes a single element. With deferred set, the change to the element's place among its siblings is recorded there
+        // and applied later in one pass.
+        bool ProcessElement(IElement el, Dictionary<INode, List<INode>>? deferred = null)
         {
+            void Remove()
+            {
+                if (deferred != null)
+                {
+                    deferred[el] = [];
+                }
+                else
+                {
+                    el.Remove();
+                }
+            }
+
+            void Unwrap()
+            {
+                if (deferred == null)
+                {
+                    ReplaceWithChildren(el);
+                    return;
+                }
+
+                var children = el.ChildNodes.ToList();
+                while (el.FirstChild != null)
+                {
+                    el.RemoveChild(el.FirstChild);
+                }
+
+                deferred[el] = children;
+            }
+
+            void Replace(INode replacement)
+            {
+                if (deferred == null)
+                {
+                    ReplaceWith(el, replacement);
+                    return;
+                }
+
+                replacement.Parent?.RemoveChild(replacement);
+                deferred[el] = [replacement];
+            }
+
             // Skip processing if element has been removed or should be preserved
             if (el.Parent == null || ShouldPreserveElement(el))
             {
@@ -2163,7 +2230,7 @@ internal static class DefuddleStandardize
                 && el.TextContent.Trim().Length == 0
             )
             {
-                el.Remove();
+                Remove();
                 return true;
             }
 
@@ -2194,7 +2261,7 @@ internal static class DefuddleStandardize
                 var hasOnlyBlockElements = hasChildElement && !hasInlineChild;
                 if (hasOnlyBlockElements)
                 {
-                    ReplaceWithChildren(el);
+                    Unwrap();
                     return true;
                 }
             }
@@ -2202,7 +2269,7 @@ internal static class DefuddleStandardize
             // Case 3: Wrapper element - merge up aggressively
             if (!HasDirectInlineContent(el))
             {
-                ReplaceWithChildren(el);
+                Unwrap();
                 return true;
             }
 
@@ -2229,7 +2296,7 @@ internal static class DefuddleStandardize
                     p.AppendChild(el.FirstChild);
                 }
 
-                ReplaceWith(el, p);
+                Replace(p);
                 return true;
             }
 
@@ -2245,7 +2312,7 @@ internal static class DefuddleStandardize
                     && !ShouldPreserveElement(child)
                 )
                 {
-                    ReplaceWith(el, child);
+                    Replace(child);
                     return true;
                 }
             }
@@ -2262,12 +2329,28 @@ internal static class DefuddleStandardize
                 )
                 .ToList();
             var modified = false;
+            var deferred =
+                element.ChildNodes.Length >= BulkSiblingThreshold
+                    ? new Dictionary<INode, List<INode>>()
+                    : null;
             foreach (var el in topElements)
             {
-                if (ProcessElement(el))
+                if (ProcessElement(el, deferred))
                 {
                     modified = true;
                 }
+            }
+
+            if (deferred is { Count: > 0 })
+            {
+                DefuddleDom.RebuildChildren(
+                    element,
+                    element
+                        .ChildNodes.ToList()
+                        .SelectMany(child =>
+                            deferred.TryGetValue(child, out var replacement) ? replacement : [child]
+                        )
+                );
             }
 
             return modified;

@@ -659,6 +659,25 @@ internal static class DefuddleDom
         return text.Length > 200 ? text.Substring(0, 200) : text;
     }
 
+    /// <summary>
+    /// Replaces all the child nodes of a parent with <paramref name="children"/>, in one linear pass. AngleSharp searches the
+    /// parent's child list on every insert, replace and remove, so changing many siblings one at a time takes quadratic time.
+    /// .NET-only.
+    /// </summary>
+    internal static void RebuildChildren(INode parent, IEnumerable<INode> children)
+    {
+        var nodes = children.ToList();
+        while (parent.FirstChild != null)
+        {
+            parent.RemoveChild(parent.FirstChild);
+        }
+
+        foreach (var node in nodes)
+        {
+            parent.AppendChild(node);
+        }
+    }
+
     /// <summary>Unwraps an element: replaces it with its child nodes.</summary>
     internal static void ReplaceWithChildren(IElement element)
     {
