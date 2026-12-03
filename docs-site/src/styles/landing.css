@@ -1,11 +1,18 @@
 /*
   Defuddle for .NET marketing palette. Dark throughout.
 
-  Pair: green-black ink + teal. The teal is the same family as
-  --sl-color-accent in custom.css (#1fae91). The landing CTA is a lighter
-  step of that teal so dark ink stays readable on the fill. It is not the
-  blue in src/assets/logo.png, and it is not the violet used on the
-  Vercel AI SDK for .NET site.
+  Pair: rose-black ink + rose. The rose is the same family as
+  --sl-color-accent in custom.css (#fb7185 on the dark theme, #be123c on the
+  light theme). Dark-theme accent #fb7185 is --df-accent (fills, eyebrows,
+  focus). --df-accent-strong #ffb1bd is used for links, hover fill, and code
+  keywords. --df-accent-deep #be123c is the light-theme --sl-color-accent
+  (pressed fill). Dark ink #2a0810 stays on the bright rose fills.
+
+  It is not the teal on the Puppeteer Sharp site (#2dd4bf), not the violet
+  on the Vercel AI SDK for .NET site (#a78bfa), not the gold on the TypeSafe
+  site (#e3a008), and not the signal blue on the E2E for .NET site (#4fa8ff).
+  The mark in src/assets/logo.png is the Hardkoded chevron; it is not the
+  page accent. Surfaces are a rose-black ink, not a teal-black.
 
   --df-bg             page background
   --df-bg-raised      steps section
@@ -18,9 +25,9 @@
   --df-text           primary text
   --df-text-muted     body copy
   --df-text-faint     footnotes
-  --df-accent         teal fills, eyebrows, focus
+  --df-accent         rose fills, eyebrows, focus. Same as dark --sl-color-accent
   --df-accent-strong  links, hover fill, code keywords
-  --df-accent-deep    pressed fill; same teal as --sl-color-accent
+  --df-accent-deep    pressed fill. Same as light --sl-color-accent
   --df-accent-ink     text on accent fills
   --df-accent-soft    icon wells and badges
   --df-code-string    syntax only (warm sand). Not a brand color.
@@ -35,25 +42,25 @@
 */
 
 :root {
-    --df-bg: #08100f;
-    --df-bg-raised: #0d1817;
-    --df-band: #122624;
-    --df-surface: #11201f;
-    --df-surface-2: #0a1514;
-    --df-code-bar: #0f1c1b;
-    --df-border: rgba(190, 240, 228, 0.14);
-    --df-border-strong: rgba(190, 240, 228, 0.34);
-    --df-text: #f2faf8;
-    --df-text-muted: #b2cdc8;
-    --df-text-faint: #84a29c;
-    --df-accent: #4fd1b5;
-    --df-accent-strong: #a6ecdc;
-    --df-accent-deep: #1fae91;
-    --df-accent-ink: #04211b;
-    --df-accent-soft: rgba(79, 209, 181, 0.16);
+    --df-bg: #12080c;
+    --df-bg-raised: #1a0e12;
+    --df-band: #2a151c;
+    --df-surface: #221318;
+    --df-surface-2: #180e12;
+    --df-code-bar: #22141a;
+    --df-border: rgba(255, 200, 210, 0.14);
+    --df-border-strong: rgba(255, 200, 210, 0.34);
+    --df-text: #fbf4f6;
+    --df-text-muted: #d4b6bc;
+    --df-text-faint: #ae8a90;
+    --df-accent: #fb7185;
+    --df-accent-strong: #ffb1bd;
+    --df-accent-deep: #be123c;
+    --df-accent-ink: #2a0810;
+    --df-accent-soft: rgba(251, 113, 133, 0.16);
     --df-code-string: #f0d0a0;
-    --df-code-comment: #84a29c;
-    --df-code-text: #ecf8f5;
+    --df-code-comment: #ae8a90;
+    --df-code-text: #fbf0f2;
     --df-font: "Figtree Variable", Figtree, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
     --df-font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     --df-radius: 1.125rem;
@@ -71,15 +78,15 @@
 html {
     color-scheme: dark;
     background: var(--df-bg);
-    scrollbar-color: #24453f var(--df-bg);
+    scrollbar-color: #5a2a35 var(--df-bg);
 }
 
 body {
     margin: 0;
     min-height: 100vh;
     background:
-        radial-gradient(ellipse 70% 46% at 88% -8%, rgba(79, 209, 181, 0.18), transparent 58%),
-        radial-gradient(ellipse 42% 36% at -6% 18%, rgba(31, 174, 145, 0.1), transparent 52%),
+        radial-gradient(ellipse 70% 46% at 88% -8%, rgba(251, 113, 133, 0.18), transparent 58%),
+        radial-gradient(ellipse 42% 36% at -6% 18%, rgba(190, 18, 60, 0.12), transparent 52%),
         var(--df-bg);
     color: var(--df-text);
     font-family: var(--df-font);
@@ -112,7 +119,7 @@ a {
 }
 
 ::selection {
-    background: rgba(79, 209, 181, 0.38);
+    background: rgba(251, 113, 133, 0.38);
     color: #fff;
 }
 
@@ -142,7 +149,7 @@ a {
     position: sticky;
     top: 0;
     z-index: 20;
-    background: rgba(8, 16, 15, 0.78);
+    background: rgba(18, 8, 12, 0.78);
     border-bottom: 1px solid var(--df-border);
     backdrop-filter: blur(16px);
 }
@@ -257,7 +264,7 @@ a {
 
 .button-primary:active {
     background: var(--df-accent-deep);
-    color: #f2faf8;
+    color: #fff5f6;
 }
 
 .button-ghost {
@@ -283,7 +290,7 @@ a {
     inset: 0;
     width: 100%;
     height: 100%;
-    color: rgba(79, 209, 181, 0.55);
+    color: rgba(251, 113, 133, 0.55);
     pointer-events: none;
     /* Keep the circuit lines in the side gutters, off the type and the card. */
     mask-image: linear-gradient(90deg, #000 0%, #000 6%, transparent 14%, transparent 86%, #000 94%, #000 100%);
@@ -366,7 +373,7 @@ h1 {
     padding: 0.55rem 0.55rem 0.55rem 0.95rem;
     border: 1px solid var(--df-border);
     border-radius: 0.9rem;
-    background: rgba(6, 14, 13, 0.72);
+    background: rgba(14, 6, 10, 0.72);
 }
 
 .install .prompt {
@@ -420,7 +427,7 @@ h1 {
     border: 1px solid var(--df-border-strong);
     border-radius: calc(var(--df-radius) + 0.15rem);
     background: var(--df-surface-2);
-    box-shadow: var(--df-shadow), 0 0 80px rgba(79, 209, 181, 0.1);
+    box-shadow: var(--df-shadow), 0 0 80px rgba(251, 113, 133, 0.1);
 }
 
 .code-card::before {
@@ -428,7 +435,7 @@ h1 {
     position: absolute;
     z-index: -1;
     inset: 12% -6% -14%;
-    background: radial-gradient(closest-side, rgba(79, 209, 181, 0.22), transparent 72%);
+    background: radial-gradient(closest-side, rgba(251, 113, 133, 0.22), transparent 72%);
     pointer-events: none;
 }
 
@@ -446,7 +453,7 @@ h1 {
     border-bottom: 1px solid var(--df-border);
     background: var(--df-code-bar);
     border-radius: calc(var(--df-radius) + 0.15rem) calc(var(--df-radius) + 0.15rem) 0 0;
-    color: #d3ebe6;
+    color: #f6e4e8;
     font-size: 0.92rem;
     font-weight: 650;
 }
@@ -475,7 +482,7 @@ h1 {
     height: 0.5rem;
     border-radius: 50%;
     background: var(--df-accent);
-    box-shadow: 0 0 0 4px rgba(79, 209, 181, 0.18);
+    box-shadow: 0 0 0 4px rgba(251, 113, 133, 0.18);
 }
 
 code {
@@ -517,24 +524,24 @@ code {
 }
 
 .code-card .k { color: var(--df-accent-strong); }
-.code-card .t { color: #d6f5ee; }
-.code-card .f { color: #f2faf8; }
+.code-card .t { color: #ffe0e5; }
+.code-card .f { color: #fff5f6; }
 .code-card .s { color: var(--df-code-string); }
 .code-card .c { color: var(--df-code-comment); }
 
 .code-foot {
     padding: 0.72rem 1rem;
-    border-top: 1px solid rgba(190, 240, 228, 0.32);
+    border-top: 1px solid rgba(255, 200, 210, 0.32);
     border-radius: 0 0 calc(var(--df-radius) + 0.15rem) calc(var(--df-radius) + 0.15rem);
-    background: linear-gradient(180deg, #155e50, #0c3a31);
-    color: #e4faf4;
+    background: linear-gradient(180deg, #7a2438, #4a1520);
+    color: #ffe8ec;
     font-size: 0.86rem;
     font-weight: 650;
 }
 
 .band {
-    background: linear-gradient(180deg, #103029 0%, var(--df-band) 100%);
-    border-block: 1px solid rgba(79, 209, 181, 0.22);
+    background: linear-gradient(180deg, #241016 0%, var(--df-band) 100%);
+    border-block: 1px solid rgba(251, 113, 133, 0.22);
 }
 
 .band-grid {
@@ -553,7 +560,7 @@ code {
 }
 
 .band-item + .band-item {
-    border-left: 1px solid rgba(190, 240, 228, 0.14);
+    border-left: 1px solid rgba(255, 200, 210, 0.14);
 }
 
 .band-kicker {
@@ -623,7 +630,7 @@ code {
 .feature:hover,
 .step:hover {
     border-color: var(--df-border-strong);
-    background: rgba(79, 209, 181, 0.06);
+    background: rgba(251, 113, 133, 0.06);
 }
 
 .feature-icon {
@@ -727,7 +734,7 @@ code {
     width: 2rem;
     height: 2rem;
     place-items: center;
-    border: 1px solid rgba(79, 209, 181, 0.5);
+    border: 1px solid rgba(251, 113, 133, 0.5);
     border-radius: 50%;
     background: var(--df-accent-soft);
     color: var(--df-accent-strong);
