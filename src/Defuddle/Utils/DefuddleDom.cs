@@ -95,6 +95,110 @@ internal static class DefuddleDom
         return text.ToString().TrimJs();
     }
 
+    /// <summary>One entry found by <see cref="SrcsetEntries"/>: the text before the descriptor and the descriptor.</summary>
+    public readonly record struct SrcsetEntry(int Index, int Length, string Url, string Descriptor);
+
+    /// <summary>
+    /// Finds the entries of a srcset, a URL followed by whitespace and a width or density descriptor. Finds what the
+    /// pattern <c>(.+?)\s+([0-9]+(?:\.[0-9]+)?[wx])</c> finds, in linear time: a hostile srcset with long runs of
+    /// whitespace or very long lines makes that pattern take quadratic time. With <paramref name="widthsOnly"/> only
+    /// <c>w</c> descriptors count.
+    /// </summary>
+    public static List<SrcsetEntry> SrcsetEntries(string srcset, bool widthsOnly = false)
+    {
+        var entries = new List<SrcsetEntry>();
+        var start = 0;
+        while (start < srcset.Length)
+        {
+            if (srcset[start] == '\n')
+            {
+                start++;
+                continue;
+            }
+
+            // The URL part cannot contain a line feed, so a start that fails here fails the rest of its line too.
+            var lineEnd = srcset.IndexOf('\n', start);
+            if (lineEnd < 0)
+            {
+                lineEnd = srcset.Length;
+            }
+
+            var found = false;
+            var e = start + 1;
+            while (e <= lineEnd && e < srcset.Length)
+            {
+                if (!char.IsWhiteSpace(srcset[e]))
+                {
+                    e++;
+                    continue;
+                }
+
+                var q = e;
+                while (q < srcset.Length && char.IsWhiteSpace(srcset[q]))
+                {
+                    q++;
+                }
+
+                var end = MatchSrcsetDescriptor(srcset, q, widthsOnly);
+                if (end >= 0)
+                {
+                    entries.Add(
+                        new SrcsetEntry(
+                            start,
+                            end - start,
+                            srcset.Substring(start, e - start),
+                            srcset.Substring(q, end - q)
+                        )
+                    );
+                    start = end;
+                    found = true;
+                    break;
+                }
+
+                // Every e inside this whitespace run reaches the same q, so none of them matches either.
+                e = q;
+            }
+
+            if (!found)
+            {
+                start = lineEnd + 1;
+            }
+        }
+
+        return entries;
+    }
+
+    // Returns the end of a [0-9]+(\.[0-9]+)?[wx] descriptor at index, or -1.
+    private static int MatchSrcsetDescriptor(string text, int index, bool widthsOnly)
+    {
+        var i = index;
+        while (i < text.Length && text[i] is >= '0' and <= '9')
+        {
+            i++;
+        }
+
+        if (i == index)
+        {
+            return -1;
+        }
+
+        if (i + 1 < text.Length && text[i] == '.' && text[i + 1] is >= '0' and <= '9')
+        {
+            i++;
+            while (i < text.Length && text[i] is >= '0' and <= '9')
+            {
+                i++;
+            }
+        }
+
+        if (i < text.Length && (text[i] == 'w' || (!widthsOnly && text[i] == 'x')))
+        {
+            return i + 1;
+        }
+
+        return -1;
+    }
+
     /// <summary>
     /// The srcset up to its last width or density descriptor. The patterns that read the entries find nothing after it, and
     /// would take quadratic time to learn that from a long tail.

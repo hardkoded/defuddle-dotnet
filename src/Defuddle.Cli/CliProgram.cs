@@ -216,7 +216,11 @@ internal static class CliProgram
 
             if (option == null)
             {
-                var known = ParseCommandOptions.Select(o => o.Long).Append("--help");
+                // Commander also offers the options of the program, which come last.
+                var known = ParseCommandOptions
+                    .Select(o => o.Long)
+                    .Append("--help")
+                    .Append("--version");
                 return new ParseArguments(null, options, UnknownOption(arg, known));
             }
 
@@ -371,13 +375,13 @@ internal static class CliProgram
                 bestDistance = distance;
                 best = [candidate];
             }
-            else if (distance == bestDistance && bestDistance < 3)
+            else if (distance == bestDistance)
             {
                 best.Add(candidate);
             }
         }
 
-        best.Sort(StringComparer.Ordinal);
+        best.Sort(StringComparer.InvariantCulture); // As localeCompare.
         var names = string.Join(", ", best.Select(name => prefix + name));
         return best.Count switch
         {
@@ -390,6 +394,12 @@ internal static class CliProgram
     // The Damerau-Levenshtein distance (optimal string alignment).
     private static int EditDistance(string a, string b)
     {
+        // Quick early exit, return the worst case, as commander does.
+        if (Math.Abs(a.Length - b.Length) > 3)
+        {
+            return Math.Max(a.Length, b.Length);
+        }
+
         var d = new int[a.Length + 1, b.Length + 1];
         for (var i = 0; i <= a.Length; i++)
         {

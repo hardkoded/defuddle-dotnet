@@ -2105,20 +2105,44 @@ internal static class DefuddleStandardize
             }
 
             // Check if element contains mixed content types that should be preserved
-            return el.Children.Any(child =>
-                DefuddleConstants.PreserveElements.Contains(child.LocalName.ToLowerInvariant())
-                || child.GetAttribute("role") == "article"
-                || HasSemanticClass(child)
-            );
+            foreach (var node in el.ChildNodes)
+            {
+                if (
+                    node is IElement child
+                    && (
+                        DefuddleConstants.PreserveElements.Contains(
+                            child.LocalName.ToLowerInvariant()
+                        )
+                        || child.GetAttribute("role") == "article"
+                        || HasSemanticClass(child)
+                    )
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // Replaces the element with its children
         static void ReplaceWithChildren(IElement el)
         {
-            // A fragment of the element's own document: moving nodes to another document and back visits whole subtrees.
-            var fragment = el.Owner!.CreateDocumentFragment();
-            DefuddleDom.MoveChildren(el, fragment);
-            ReplaceWith(el, fragment);
+            // Moving the children one by one into the parent is linear. Collecting them in a fragment and replacing the
+            // element with it costs time proportional to the number of siblings for every element, which is quadratic on
+            // a page with many sibling divs.
+            var parent = el.Parent;
+            if (parent == null)
+            {
+                return;
+            }
+
+            while (el.FirstChild != null)
+            {
+                parent.InsertBefore(el.FirstChild, el);
+            }
+
+            parent.RemoveChild(el);
         }
 
         // Processes a single element
@@ -2146,14 +2170,28 @@ internal static class DefuddleStandardize
             // Case 2: Top-level element - be more aggressive
             if (ReferenceEquals(el.ParentElement, element))
             {
-                var children = el.Children;
-                var hasOnlyBlockElements =
-                    children.Length > 0
-                    && !children.Any(child =>
+                var hasChildElement = false;
+                var hasInlineChild = false;
+                foreach (var child in el.ChildNodes)
+                {
+                    if (child is not IElement childElement)
+                    {
+                        continue;
+                    }
+
+                    hasChildElement = true;
+                    if (
                         DefuddleConstants.InlineElements.Contains(
-                            child.LocalName.ToLowerInvariant()
+                            childElement.LocalName.ToLowerInvariant()
                         )
-                    );
+                    )
+                    {
+                        hasInlineChild = true;
+                        break;
+                    }
+                }
+
+                var hasOnlyBlockElements = hasChildElement && !hasInlineChild;
                 if (hasOnlyBlockElements)
                 {
                     ReplaceWithChildren(el);

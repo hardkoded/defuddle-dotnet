@@ -1,37 +1,40 @@
 :root {
     --sl-font: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
     --sl-font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    /* Teal accent. This site is an unofficial community port, distinct from the other Hardkoded docs.
-       The marketing page (src/styles/landing.css) uses a lighter step of this teal as --df-accent
-       and this value as --df-accent-deep. It does not use the blue in logo.png. */
-    --sl-color-accent-low: #0b3b32;
-    --sl-color-accent: #1fae91;
-    --sl-color-accent-high: #d3f6ee;
+    /* Rose accent. This site is an unofficial community port, distinct from the other Hardkoded docs.
+       The marketing page (src/styles/landing.css) uses this rose as --df-accent
+       and a deeper step as --df-accent-deep. It is not the teal on the Puppeteer Sharp
+       site (#2dd4bf), not the violet on the Vercel AI SDK for .NET site (#a78bfa),
+       not the gold on the TypeSafe site (#e3a008), and not the signal blue on the
+       E2E for .NET site (#4fa8ff). It does not use the blue in logo.png. */
+    --sl-color-accent-low: #4a1520;
+    --sl-color-accent: #fb7185;
+    --sl-color-accent-high: #ffe4e8;
     --sl-content-width: 48rem;
 }
 
 :root[data-theme="light"] {
-    --sl-color-accent-low: #ddf5ef;
-    --sl-color-accent: #0d7a65;
-    --sl-color-accent-high: #06352c;
-    --sl-color-gray-6: #f1f7f5;
-    --sl-color-gray-7: #f9fdfc;
+    --sl-color-accent-low: #ffe4e8;
+    --sl-color-accent: #be123c;
+    --sl-color-accent-high: #4a1520;
+    --sl-color-gray-6: #faf4f5;
+    --sl-color-gray-7: #fdf9fa;
     --sl-color-black: #ffffff;
 }
 
-/* The current sidebar item uses the teal accent. Dark ink keeps the label readable on the bright fill. */
+/* The current sidebar item uses the rose accent. Dark ink keeps the label readable on the bright fill. */
 .sidebar-content a[aria-current="page"],
 .sidebar-content a[aria-current="page"]:hover,
 .sidebar-content a[aria-current="page"]:focus {
-    background-color: #1fae91;
-    color: #04211b;
+    background-color: #fb7185;
+    color: #2a0810;
 }
 
 :root[data-theme="light"] .sidebar-content a[aria-current="page"],
 :root[data-theme="light"] .sidebar-content a[aria-current="page"]:hover,
 :root[data-theme="light"] .sidebar-content a[aria-current="page"]:focus {
-    background-color: #0d7a65;
-    color: #f2faf8;
+    background-color: #be123c;
+    color: #fff5f6;
 }
 
 .site-title img {

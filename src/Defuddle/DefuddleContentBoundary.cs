@@ -177,15 +177,27 @@ internal static class DefuddleContentBoundary
             return false;
         }
 
-        for (
-            var sibling = DefuddleDom.NextSibling(left[left.Count - 1]);
-            sibling != null;
-            sibling = DefuddleDom.NextSibling(sibling)
-        )
+        // Walks the siblings once. Reading NextSibling in AngleSharp searches the parent's child list on every call, so
+        // following it node by node is quadratic on a parent with many children.
+        var leftChild = left[left.Count - 1];
+        var rightChild = right[right.Count - 1];
+        var seenLeft = false;
+        foreach (var sibling in leftChild.Parent!.ChildNodes)
         {
-            if (ReferenceEquals(sibling, right[right.Count - 1]))
+            if (seenLeft)
             {
-                return true;
+                if (ReferenceEquals(sibling, rightChild))
+                {
+                    return true;
+                }
+            }
+            else if (ReferenceEquals(sibling, leftChild))
+            {
+                seenLeft = true;
+            }
+            else if (ReferenceEquals(sibling, rightChild))
+            {
+                return false;
             }
         }
 
