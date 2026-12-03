@@ -18,7 +18,7 @@ Open http://localhost:4321/defuddle-dotnet/ . That URL is the marketing page. Do
 
 ## Installation
 
-You need a project that targets `net10.0` or `netstandard2.0`. Run `dotnet add package Defuddle`.
+The package targets `net10.0` and `netstandard2.0`. Run `dotnet add package Defuddle`.
 
 ## Usage
 
@@ -145,9 +145,10 @@ Pages from sites such as GitHub, Reddit, Hacker News, YouTube, Wikipedia, and X 
 ```shell
 dotnet tool install -g Defuddle.Cli
 defuddle parse https://example.com/article --markdown
+curl -L https://stephango.com/saw | defuddle parse --json
 ```
 
-See [CLI](docs/articles/cli.md).
+The tool needs the .NET 10 runtime. It parses a file, a URL, or HTML on standard input. See [CLI](docs/articles/cli.md) for every option.
 
 ## Coming from JavaScript
 

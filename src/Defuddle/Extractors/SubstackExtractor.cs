@@ -343,7 +343,11 @@ internal sealed class SubstackExtractor : BaseExtractor
             var bestUrl = "";
             double bestWidth = 0;
             var first = true;
-            foreach (Match match in s_srcsetEntry.Matches(srcset))
+            foreach (
+                Match match in s_srcsetEntry.Matches(
+                    DefuddleDom.ThroughLastSrcsetDescriptor(srcset)
+                )
+            )
             {
                 var url = match.Groups[1].Value.Trim();
                 if (!first)

@@ -32,18 +32,42 @@ internal sealed class TwitterExtractor : BaseExtractor
     private const string UserName = "[data-testid=\"User-Name\"]";
 
     private static readonly Regex s_statusPath = new(
-        @"^(?:https?://(?:www\.)?(?:x|twitter)\.com)?/([A-Za-z0-9_]{1,15})/status/([0-9]+)/?(?:[?#]|\z)"
+        @"^(?:https?://(?:www\.)?(?:x|twitter)\.com)?/([A-Za-z0-9_]{1,15})/status/([0-9]+)/?(?:[?#]|\z)",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
     );
-    private static readonly Regex s_handleText = new(@"^@[A-Za-z0-9_]{1,15}\z");
+    private static readonly Regex s_handleText = new(
+        @"^@[A-Za-z0-9_]{1,15}\z",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
     private static readonly Regex s_handleHref = new(
-        @"^(?:https?://[^/]+)?/([A-Za-z0-9_]{1,15})(?:/|\z)"
+        @"^(?:https?://[^/]+)?/([A-Za-z0-9_]{1,15})(?:/|\z)",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
     );
-    private static readonly Regex s_handleAnywhere = new(@"@([A-Za-z0-9_]{1,15})");
-    private static readonly Regex s_nameParam = new(@"&name=[A-Za-z0-9_]+\z");
-    private static readonly Regex s_statusId = new(@"status/([0-9]+)");
+    private static readonly Regex s_handleAnywhere = new(
+        @"@([A-Za-z0-9_]{1,15})",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+    private static readonly Regex s_nameParam = new(
+        @"&name=[A-Za-z0-9_]+\z",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+    private static readonly Regex s_statusId = new(
+        @"status/([0-9]+)",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
 
     // The characters of the JavaScript \s class.
-    private static readonly Regex s_whitespace = new(@"[\s\uFEFF-[\u0085]]+");
+    private static readonly Regex s_whitespace = new(
+        @"[\s\uFEFF-[\u0085]]+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
 
     private readonly List<IElement> _threadTweets = [];
     private readonly List<IElement> _replyTweets = [];

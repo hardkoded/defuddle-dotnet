@@ -19,7 +19,110 @@ internal static class DefuddleDom
             .Replace(">", "&gt;")
             .Replace("\"", "&quot;");
 
-    /// <summary>Parses an HTML string into a fragment owned by <paramref name="document"/>. Maps to <c>parseHTML</c>.</summary>
+    /// <summary>
+    /// Extraction recurses over the element tree, and a stack overflow cannot be caught. Real pages rarely exceed a depth of
+    /// 100.
+    /// </summary>
+    public const int MaxDepth = 512;
+
+    /// <summary>
+    /// Whether the elements under <paramref name="root"/>, template contents included, nest deeper than
+    /// <paramref name="limit"/>. Found without recursion so a hostile document cannot overflow the stack.
+    /// </summary>
+    public static bool IsDeeperThan(INode root, int limit)
+    {
+        var stack = new Stack<(INode Node, int Depth)>();
+        stack.Push((root, 1));
+        while (stack.Count > 0)
+        {
+            var (node, depth) = stack.Pop();
+            if (depth > limit)
+            {
+                return true;
+            }
+
+            PushChildren(node, depth + 1);
+            if (node is AngleSharp.Html.Dom.IHtmlTemplateElement template)
+            {
+                PushChildren(template.Content, depth + 1);
+            }
+        }
+
+        return false;
+
+        void PushChildren(INode parent, int depth)
+        {
+            for (var child = parent.FirstChild; child != null; child = child.NextSibling)
+            {
+                if (child is IElement)
+                {
+                    stack.Push((child, depth));
+                }
+            }
+        }
+    }
+
+    /// <summary>The text of a tree, scripts and styles left out, collected without recursion.</summary>
+    public static string GetPlainText(INode root)
+    {
+        var text = new StringBuilder();
+        var stack = new Stack<INode>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (node.NodeType == NodeType.Text)
+            {
+                text.Append(node.TextContent);
+                continue;
+            }
+
+            if (node is IElement { LocalName: "script" or "style" or "noscript" or "template" })
+            {
+                continue;
+            }
+
+            for (var child = node.LastChild; child != null; child = child.PreviousSibling)
+            {
+                stack.Push(child);
+            }
+        }
+
+        return text.ToString().TrimJs();
+    }
+
+    /// <summary>
+    /// The srcset up to its last width or density descriptor. The patterns that read the entries find nothing after it, and
+    /// would take quadratic time to learn that from a long tail.
+    /// </summary>
+    public static string ThroughLastSrcsetDescriptor(string srcset)
+    {
+        for (var end = srcset.Length - 1; end > 1; end--)
+        {
+            if (srcset[end] is not ('w' or 'x'))
+            {
+                continue;
+            }
+
+            var start = end;
+            while (start > 0 && (srcset[start - 1] is >= '0' and <= '9' or '.'))
+            {
+                start--;
+            }
+
+            if (start < end && start > 0 && TurndownDom.IsJsWhitespace(srcset[start - 1]))
+            {
+                return srcset.Substring(0, end + 1);
+            }
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// Parses an HTML string into a fragment owned by <paramref name="document"/>. Maps to <c>parseHTML</c>. HTML that nests
+    /// deeper than <see cref="MaxDepth"/> becomes its plain text.
+    /// </summary>
     public static IDocumentFragment ParseHtml(IDocument document, string html)
     {
         var fragment = document.CreateDocumentFragment();
@@ -32,6 +135,12 @@ internal static class DefuddleDom
         var template = (AngleSharp.Html.Dom.IHtmlTemplateElement)document.CreateElement("template");
         template.InnerHtml = html;
         var container = template.Content;
+        if (IsDeeperThan(container, MaxDepth))
+        {
+            fragment.AppendChild(document.CreateTextNode(GetPlainText(container)));
+            return fragment;
+        }
+
         foreach (var child in container.ChildNodes.ToArray())
         {
             fragment.AppendChild(child);
@@ -112,8 +221,9 @@ internal static class DefuddleDom
     /// <summary>Reads an element's inner HTML. Maps to <c>serializeHTML</c>.</summary>
     public static string SerializeHtml(IElement element) => element.InnerHtml;
 
+    // Unlike upstream, a leading "--" is not plain: AngleSharp rejects ".--name".
     private static readonly Regex s_plainCssIdent = new(
-        @"^(?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*\z",
+        @"^-?[a-zA-Z_][a-zA-Z0-9_-]*\z",
         RegexOptions.None,
         TimeSpan.FromSeconds(2)
     );

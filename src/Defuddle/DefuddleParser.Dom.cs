@@ -15,62 +15,7 @@ public sealed partial class DefuddleParser
     private static IDocument CloneDocument(IDocument document) => (IDocument)document.Clone(true);
 
     private bool IsTooDeep() =>
-        _doc.DocumentElement != null && IsDeeperThan(_doc.DocumentElement, MaxDomDepth);
-
-    // Found without recursion so a hostile document cannot overflow the stack.
-    private static bool IsDeeperThan(IElement root, int limit)
-    {
-        var stack = new Stack<(IElement Element, int Depth)>();
-        stack.Push((root, 1));
-        while (stack.Count > 0)
-        {
-            var (element, depth) = stack.Pop();
-            if (depth > limit)
-            {
-                return true;
-            }
-
-            for (
-                var child = element.FirstElementChild;
-                child != null;
-                child = child.NextElementSibling
-            )
-            {
-                stack.Push((child, depth + 1));
-            }
-        }
-
-        return false;
-    }
-
-    // The text of a tree that is too deep to process, collected without recursion.
-    private static string GetPlainText(IElement root)
-    {
-        var text = new StringBuilder();
-        var stack = new Stack<INode>();
-        stack.Push(root);
-        while (stack.Count > 0)
-        {
-            var node = stack.Pop();
-            if (node.NodeType == NodeType.Text)
-            {
-                text.Append(node.TextContent);
-                continue;
-            }
-
-            if (node is IElement { LocalName: "script" or "style" or "noscript" or "template" })
-            {
-                continue;
-            }
-
-            for (var child = node.LastChild; child != null; child = child.PreviousSibling)
-            {
-                stack.Push(child);
-            }
-        }
-
-        return text.ToString().TrimJs();
-    }
+        _doc.DocumentElement != null && DefuddleDom.IsDeeperThan(_doc.DocumentElement, MaxDomDepth);
 
     private static void RemoveImages(IElement root)
     {
@@ -121,7 +66,7 @@ public sealed partial class DefuddleParser
     }
 
     // Hoists server-parsed declarative shadow roots into the light DOM.
-    private static void FlattenDeclarativeShadowRoots(IDocument clone)
+    internal static void FlattenDeclarativeShadowRoots(IDocument clone)
     {
         if (clone.Body == null)
         {
@@ -236,6 +181,8 @@ public sealed partial class DefuddleParser
         }
     }
 
+    private const int MaxStreamedSwaps = 1000;
+
     private static readonly Regex s_streamingSwap = new(
         @"\$RC\(""(B:[0-9]+)"",""(S:[0-9]+)""\)",
         RegexOptions.None,
@@ -244,7 +191,7 @@ public sealed partial class DefuddleParser
 
     // React streaming SSR places content in hidden divs and template placeholders with $RC scripts to swap them. Scripts do not
     // run, so the swap is made here.
-    private void ResolveStreamedContent(IDocument document)
+    internal void ResolveStreamedContent(IDocument document)
     {
         var swaps = new List<(string TemplateId, string ContentId)>();
         foreach (var script in document.QuerySelectorAll("script"))
@@ -261,8 +208,9 @@ public sealed partial class DefuddleParser
             }
         }
 
+        // Each swap searches the document, so a page made of swaps would take quadratic time.
         var count = 0;
-        foreach (var (templateId, contentId) in swaps)
+        foreach (var (templateId, contentId) in swaps.Take(MaxStreamedSwaps))
         {
             var template = document.GetElementById(templateId);
             var content = document.GetElementById(contentId);
@@ -308,6 +256,17 @@ public sealed partial class DefuddleParser
         if (count > 0)
         {
             Log("Resolved streamed content: " + count + " suspense boundaries");
+        }
+
+        // Chained boundaries can nest the tree far deeper than the page was.
+        if (
+            document.DocumentElement != null
+            && DefuddleDom.IsDeeperThan(document.DocumentElement, MaxDomDepth)
+        )
+        {
+            throw new InvalidOperationException(
+                "The streamed content is deeper than " + MaxDomDepth + " levels"
+            );
         }
     }
 
@@ -415,7 +374,9 @@ public sealed partial class DefuddleParser
     {
         var entries = new List<string>();
         var first = true;
-        foreach (Match match in s_srcsetEntry.Matches(srcset))
+        foreach (
+            Match match in s_srcsetEntry.Matches(DefuddleDom.ThroughLastSrcsetDescriptor(srcset))
+        )
         {
             var url = match.Groups[1].Value.TrimJs();
             if (!first)

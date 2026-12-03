@@ -69,7 +69,20 @@ internal delegate Task<DownloadResponse> DownloadFetch(string url, DownloadReque
 /// <summary>The <see cref="DownloadFetch"/> over an <see cref="HttpClient"/>.</summary>
 internal static class Http
 {
-    private static readonly Lazy<HttpClient> s_shared = new(() => new HttpClient());
+    // The shared client serves unrelated callers, so it keeps no cookies from one request to the next.
+    private static readonly Lazy<HttpClient> s_shared = new(() => new HttpClient(SharedHandler()));
+
+    private static HttpMessageHandler SharedHandler() =>
+#if NET
+        // A long-lived client has to reconnect now and then to notice DNS changes.
+        new SocketsHttpHandler
+        {
+            UseCookies = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        };
+#else
+        new HttpClientHandler { UseCookies = false };
+#endif
 
     public static DownloadFetch FetchWith(HttpClient? client) =>
         (url, request) => SendAsync(client ?? s_shared.Value, url, request);
@@ -109,25 +122,37 @@ internal static class Http
             .Content.ReadAsStreamAsync(request.AbortSignal)
             .ConfigureAwait(false);
 #else
+        // .NET Framework streams don't all watch the token of a read. Disposing the response ends a stalled one.
+        using var abort = request.AbortSignal.Register(response.Dispose);
         using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
 #endif
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
         int read;
-        while (
-            (
-                read = await stream
-                    .ReadAsync(chunk, 0, chunk.Length, request.AbortSignal)
-                    .ConfigureAwait(false)
-            ) > 0
-        )
+        try
         {
-            if (buffer.Length + read > request.MaxBytes)
+            while (
+                (
+                    read = await stream
+                        .ReadAsync(chunk, 0, chunk.Length, request.AbortSignal)
+                        .ConfigureAwait(false)
+                ) > 0
+            )
             {
-                throw new HttpRequestException("The response of " + url + " is too large.");
-            }
+                if (buffer.Length + read > request.MaxBytes)
+                {
+                    throw new HttpRequestException("The response of " + url + " is too large.");
+                }
 
-            buffer.Write(chunk, 0, read);
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (Exception exception)
+            when (exception is not OperationCanceledException
+                && request.AbortSignal.IsCancellationRequested
+            )
+        {
+            throw new OperationCanceledException(request.AbortSignal);
         }
 
         return new DownloadResponse(status, buffer.ToArray())

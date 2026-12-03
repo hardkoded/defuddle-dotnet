@@ -21,7 +21,7 @@
 | `Language` | `string?` | | Preferred language (BCP 47, such as `en` or `fr`). Sets `Accept-Language` and selects the transcript language. |
 | `IncludeReplies` | `IncludeReplies` | `Extractors` | Which replies to include. |
 | `Profile` | `bool` | `false` | Return the time spent in each step in `Profile` on the response. |
-| `HttpClient` | `HttpClient?` | | Used for every request that extractors make. It stands for upstream's `fetch` option. |
+| `HttpClient` | `HttpClient?` | | Used for every request that extractors make. It stands for upstream's `fetch` option. Without it, they share one client that keeps no cookies. |
 
 ## Select the content yourself
 

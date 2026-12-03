@@ -32,7 +32,12 @@ internal static class DefuddleSmallImages
         s_timeout
     );
 
-    private static readonly Regex s_oneXPattern = new(@"(\S+)\s+1x", RegexOptions.None, s_timeout);
+    // The lookbehind changes no match, and keeps a long URL list from being scanned once for each of its characters.
+    private static readonly Regex s_oneXPattern = new(
+        @"(?<!\S)(\S+)\s+1x",
+        RegexOptions.None,
+        s_timeout
+    );
 
     private static readonly Regex s_viewBoxSeparator = new(@"[\s,]+", RegexOptions.None, s_timeout);
 

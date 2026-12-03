@@ -135,8 +135,13 @@ internal sealed class RedditExtractor : BaseExtractor
 
         var doc = ParseDocument(response.Text);
 
-        // A login page reached through a redirect still has no post.
-        return doc.QuerySelector(".thing.link") != null ? ExtractOldReddit(doc) : null;
+        // A login page reached through a redirect still has no post. A page nested deeper than any real one is not read.
+        return
+            doc.DocumentElement != null
+            && !DefuddleDom.IsDeeperThan(doc.DocumentElement, DefuddleDom.MaxDepth)
+            && doc.QuerySelector(".thing.link") != null
+            ? ExtractOldReddit(doc)
+            : null;
     }
 
     // Reddit's Atom feed is the only unauthenticated source still serving post content. It is flat and score-less, so the

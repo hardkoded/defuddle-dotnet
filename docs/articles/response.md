@@ -20,7 +20,7 @@ A parse returns a `DefuddleResponse`.
 | `SchemaOrgData` | `JsonNode?` | Raw schema.org data of the page. |
 | `MetaTags` | `IReadOnlyList<MetaTagItem>?` | Meta tags, each with `Name`, `Property`, and `Content`. |
 | `ExtractorType` | `string?` | The [site extractor](extractors.md) that produced the content, if one did. |
-| `Variables` | `IReadOnlyDictionary<string, string>?` | Extra values from a site extractor, such as a video transcript. |
+| `Variables` | `IReadOnlyDictionary<string, string>?` | Values from a site extractor that have no property of their own, such as `transcript`. |
 | `Debug` | `DebugInfo?` | [Debug information](debugging.md), when `Debug` is set. |
 | `Profile` | `IReadOnlyDictionary<string, double>?` | Time spent in each step, when the `Profile` option is set. |
 

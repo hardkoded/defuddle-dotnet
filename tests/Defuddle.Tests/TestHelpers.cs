@@ -5,6 +5,7 @@
 using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
+using AngleSharp;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 
@@ -19,6 +20,12 @@ internal static class TestHelpers
         File.ReadAllText(Path.Combine(TestsDirectory, "Fixtures", name + ".html"));
 
     public static IDocument ParseDocument(string html) => new HtmlParser().ParseDocument(html);
+
+    /// <summary>A document that reports <paramref name="url"/> as its URL.</summary>
+    public static async Task<IDocument> ParseDocumentAsync(string html, string url) =>
+        await BrowsingContext
+            .New(AngleSharp.Configuration.Default)
+            .OpenAsync(request => request.Content(html).Address(url));
 
     /// <summary>The <c>Defuddle(document, url, options)</c> function of the Node entry point.</summary>
     public static Task<DefuddleResponse> DefuddleAsync(

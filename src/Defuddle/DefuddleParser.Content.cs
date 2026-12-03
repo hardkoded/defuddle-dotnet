@@ -256,7 +256,7 @@ public sealed partial class DefuddleParser
         return bestMatch;
     }
 
-    private string? FindLargestHiddenContentSelector()
+    internal string? FindLargestHiddenContentSelector()
     {
         if (_doc.Body == null)
         {
@@ -297,7 +297,7 @@ public sealed partial class DefuddleParser
 
     private static readonly char[] s_asciiWhitespace = ['\t', '\n', '\f', '\r', ' '];
 
-    private string GetElementSelector(IElement element)
+    internal string GetElementSelector(IElement element)
     {
         var parts = new List<string>();
         var current = element;

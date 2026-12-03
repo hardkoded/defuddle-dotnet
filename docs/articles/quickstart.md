@@ -4,7 +4,7 @@ Defuddle takes the HTML of a page, finds the main content, and returns cleaned H
 
 ## Install
 
-You need a project that targets `net10.0` or `netstandard2.0`.
+The package targets `net10.0` and `netstandard2.0`.
 
 ```bash
 dotnet add package Defuddle
@@ -12,7 +12,7 @@ dotnet add package Defuddle
 
 ## Parse HTML
 
-`DefuddleParser.ParseHtml` takes an HTML string. Set `Url` to the address of the page: it is used to resolve links, to fill `Domain`, and to pick a [site extractor](extractors.md).
+`DefuddleParser.ParseHtml` takes an HTML string. Set `Url` to the address of the page: it is used to resolve links, to fill `Domain`, and to pick a [site extractor](extractors.md). Without it, relative links stay as written.
 
 <!-- snippet: parse-html -->
 <a id='snippet-parse-html'></a>

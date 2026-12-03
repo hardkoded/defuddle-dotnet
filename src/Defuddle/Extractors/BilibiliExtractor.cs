@@ -129,7 +129,7 @@ internal sealed class BilibiliExtractor(
         }
     }
 
-    private string GetBvid()
+    internal string GetBvid()
     {
         if (_bvid != null)
         {
@@ -150,7 +150,7 @@ internal sealed class BilibiliExtractor(
         return _bvid;
     }
 
-    private int GetPageNumber()
+    internal int GetPageNumber()
     {
         try
         {
@@ -291,10 +291,10 @@ internal sealed class BilibiliExtractor(
         };
     }
 
-    private static string NormalizeLanguageCode(string? code) =>
+    internal static string NormalizeLanguageCode(string? code) =>
         (code ?? string.Empty).Trim().Replace('_', '-').ToLowerInvariant();
 
-    private static SubtitleTrack? PickSubtitleTrack(
+    internal static SubtitleTrack? PickSubtitleTrack(
         List<SubtitleTrack> tracks,
         string? preferredLang
     )
@@ -463,7 +463,7 @@ internal sealed class BilibiliExtractor(
         return headers;
     }
 
-    private static List<SubtitleTrack> ParseSubtitleTracks(JsonNode? json)
+    internal static List<SubtitleTrack> ParseSubtitleTracks(JsonNode? json)
     {
         var subtitle = Get(Get(json, "data"), "subtitle");
         JsonNode?[] candidates =
@@ -601,7 +601,7 @@ internal sealed class BilibiliExtractor(
         }
     }
 
-    private static Uri? NormalizeSubtitleUrl(string url)
+    internal static Uri? NormalizeSubtitleUrl(string url)
     {
         var trimmed = (url ?? string.Empty).Trim();
         if (trimmed.Length == 0)
@@ -621,14 +621,14 @@ internal sealed class BilibiliExtractor(
         return parsed.Scheme == Uri.UriSchemeHttps ? parsed : null;
     }
 
-    private static bool IsAllowedSubtitleHost(Uri url)
+    internal static bool IsAllowedSubtitleHost(Uri url)
     {
         var host = url.Host.ToLowerInvariant();
         return host.EndsWith(".hdslb.com", StringComparison.Ordinal)
             || host.EndsWith(".bilibili.com", StringComparison.Ordinal);
     }
 
-    private static BuiltTranscript? ParseSubtitleJson(JsonNode? json)
+    internal static BuiltTranscript? ParseSubtitleJson(JsonNode? json)
     {
         var lines = json?["body"] is JsonArray body ? body : [];
         var cleaned = new List<SubtitleLine>();
@@ -659,7 +659,7 @@ internal sealed class BilibiliExtractor(
         return DefuddleTranscript.BuildTranscript("bilibili", segments);
     }
 
-    private static List<TranscriptSegment> GroupSubtitleLines(List<SubtitleLine> lines)
+    internal static List<TranscriptSegment> GroupSubtitleLines(List<SubtitleLine> lines)
     {
         var groups = new List<TranscriptSegment>();
         var currentStart = lines[0].Start;
@@ -709,7 +709,7 @@ internal sealed class BilibiliExtractor(
         return groups;
     }
 
-    private static string ConcatTranscriptText(string prev, string next)
+    internal static string ConcatTranscriptText(string prev, string next)
     {
         var a = (prev ?? string.Empty).TrimEnd();
         var b = (next ?? string.Empty).TrimStart();
@@ -770,7 +770,7 @@ internal sealed class BilibiliExtractor(
     private static string FormatNumber(double number) =>
         number.ToString("R", CultureInfo.InvariantCulture);
 
-    private sealed class SubtitleTrack
+    internal sealed class SubtitleTrack
     {
         public string Lan { get; init; } = string.Empty;
 
@@ -794,5 +794,5 @@ internal sealed class BilibiliExtractor(
         int Index
     );
 
-    private sealed record SubtitleLine(double Start, double End, string Text);
+    internal sealed record SubtitleLine(double Start, double End, string Text);
 }

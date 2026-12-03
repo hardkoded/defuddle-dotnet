@@ -16,11 +16,8 @@ namespace Defuddle;
 /// <remarks>Parsing never changes the document it was given. An instance is not thread safe.</remarks>
 public sealed partial class DefuddleParser
 {
-    /// <summary>
-    /// Extraction recurses over the element tree, and a stack overflow cannot be caught. Real pages rarely exceed a depth of
-    /// 100; deeper documents get the plain text of the body.
-    /// </summary>
-    private const int MaxDomDepth = 512;
+    // Deeper documents get the plain text of the body.
+    private const int MaxDomDepth = DefuddleDom.MaxDepth;
 
     // Keys from extractor variables that map to top-level DefuddleResponse fields.
     private static readonly HashSet<string> s_standardVariableKeys =
@@ -131,7 +128,7 @@ public sealed partial class DefuddleParser
         CancellationToken cancellationToken = default
     )
     {
-        if (!_options.UseAsync)
+        if (!_options.UseAsync || IsTooDeep())
         {
             return null;
         }
@@ -194,6 +191,7 @@ public sealed partial class DefuddleParser
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var timer = Stopwatch.StartNew();
         var result = TryParse();
 
@@ -669,7 +667,7 @@ public sealed partial class DefuddleParser
 
         if (IsTooDeep())
         {
-            return DefuddleDom.EscapeHtml(GetPlainText(_doc.Body));
+            return DefuddleDom.EscapeHtml(DefuddleDom.GetPlainText(_doc.Body));
         }
 
         var safeBody = (IElement)CloneDocument(_doc).Body!;
@@ -1125,9 +1123,9 @@ public sealed partial class DefuddleParser
 
         var container = _doc.CreateElement("div");
         container.AppendChild(DefuddleDom.ParseHtml(_doc, html));
-        if (IsDeeperThan(container, MaxDomDepth))
+        if (DefuddleDom.IsDeeperThan(container, MaxDomDepth))
         {
-            return DefuddleDom.EscapeHtml(GetPlainText(container));
+            return DefuddleDom.EscapeHtml(DefuddleDom.GetPlainText(container));
         }
 
         if (_options.RemoveImages)

@@ -1352,7 +1352,7 @@ internal sealed class YoutubeExtractor(
             : double.NaN;
     }
 
-    private TranscriptData? ParseTranscriptXml(
+    internal TranscriptData? ParseTranscriptXml(
         string xml,
         string languageCode,
         List<TranscriptChapter> chapters

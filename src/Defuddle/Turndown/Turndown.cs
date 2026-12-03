@@ -127,6 +127,13 @@ internal sealed class TurndownService
             "<x-turndown id=\"turndown-root\">" + input + "</x-turndown>"
         );
         var root = document.GetElementById("turndown-root")!;
+
+        // The conversion recurses over the tree, and a stack overflow cannot be caught.
+        if (DefuddleDom.IsDeeperThan(root, 2 * DefuddleDom.MaxDepth))
+        {
+            throw new InvalidOperationException("The HTML nests too deeply to convert.");
+        }
+
         return Turndown(root);
     }
 

@@ -37,7 +37,7 @@ Both options apply to `ParseAsync`, `ParseHtml`, and `ParseHtmlAsync`. The synch
 
 ## Convert HTML you already have
 
-`MarkdownConverter.CreateMarkdownContent` runs the conversion on its own. The optional URL is the address of the page the HTML came from.
+`MarkdownConverter.CreateMarkdownContent` runs the conversion on its own. As upstream, it takes the URL of the page but does not use it, so relative links stay as written. When the conversion fails, for example on HTML nested more than 1024 levels deep, the result starts with "Partial conversion completed with errors" and holds the original HTML.
 
 <!-- snippet: markdown-converter -->
 <a id='snippet-markdown-converter'></a>
@@ -72,7 +72,7 @@ Inline references and footnotes are converted to one format, which becomes `[^1]
 
 ### Math
 
-Math elements, including MathJax and KaTeX, are converted to a standard `math` element. The port has no converter between MathML and LaTeX, which upstream's full bundle adds with `temml` and `mathml-to-latex`.
+Math elements, including MathJax and KaTeX, are converted to a standard `math` element, and become `$...$` and `$$...$$` in Markdown. When a page has MathML without a LaTeX source, the LaTeX is derived from the MathML, with a port of `mathml-to-latex`. The other direction is not ported: upstream's full bundle builds MathML from LaTeX with `temml`, while this package keeps LaTeX-only math as LaTeX text.
 
 ### Callouts
 
