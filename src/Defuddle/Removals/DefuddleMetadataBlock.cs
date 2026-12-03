@@ -35,10 +35,10 @@ internal static class DefuddleMetadataBlock
             return;
         }
 
-        var sibling = contentH1.NextElementSibling;
+        var sibling = DefuddleDom.NextElementSibling(contentH1);
         for (var i = 0; i < 3 && sibling != null; i++)
         {
-            var next = sibling.NextElementSibling;
+            var next = DefuddleDom.NextElementSibling(sibling);
             var text = sibling.TextContent.TrimJs();
             // Short element adjacent to h1 containing a date: it's a metadata block
             if (text.Length > 0 && text.Length < 300)

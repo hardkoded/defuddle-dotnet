@@ -480,7 +480,7 @@ internal static class MetadataExtractor
         if (h1 != null)
         {
             // Check siblings of h1 for date-adjacent author names
-            var sibling = h1.NextElementSibling;
+            var sibling = DefuddleDom.NextElementSibling(h1);
             for (var i = 0; i < 3 && sibling != null; i++)
             {
                 var siblingText = sibling.TextContent?.Trim() ?? string.Empty;
@@ -539,7 +539,7 @@ internal static class MetadataExtractor
                     }
                 }
 
-                sibling = sibling.NextElementSibling;
+                sibling = DefuddleDom.NextElementSibling(sibling);
             }
 
             // Search for "By ..." bylines near h1: check siblings of h1
@@ -548,7 +548,7 @@ internal static class MetadataExtractor
             for (var depth = 0; depth < 3 && bylineScope != null; depth++)
             {
                 // Check a few siblings before
-                var bylineCandidate = bylineScope.PreviousElementSibling;
+                var bylineCandidate = DefuddleDom.PreviousElementSibling(bylineScope);
                 for (var i = 0; i < 3 && bylineCandidate != null; i++)
                 {
                     var bylineResult = ExtractByline(bylineCandidate);
@@ -557,11 +557,11 @@ internal static class MetadataExtractor
                         return bylineResult;
                     }
 
-                    bylineCandidate = bylineCandidate.PreviousElementSibling;
+                    bylineCandidate = DefuddleDom.PreviousElementSibling(bylineCandidate);
                 }
 
                 // Check a few siblings after
-                bylineCandidate = bylineScope.NextElementSibling;
+                bylineCandidate = DefuddleDom.NextElementSibling(bylineScope);
                 for (var i = 0; i < 3 && bylineCandidate != null; i++)
                 {
                     var bylineResult = ExtractByline(bylineCandidate);
@@ -570,7 +570,7 @@ internal static class MetadataExtractor
                         return bylineResult;
                     }
 
-                    bylineCandidate = bylineCandidate.NextElementSibling;
+                    bylineCandidate = DefuddleDom.NextElementSibling(bylineCandidate);
                 }
 
                 bylineScope = bylineScope.ParentElement;
@@ -781,8 +781,18 @@ internal static class MetadataExtractor
             }
 
             var found = FirstValid([
-                () => Scan(h1.NextElementSibling, el => el.NextElementSibling, false),
-                () => Scan(h1.PreviousElementSibling, el => el.PreviousElementSibling, true),
+                () =>
+                    Scan(
+                        DefuddleDom.NextElementSibling(h1),
+                        el => DefuddleDom.NextElementSibling(el),
+                        false
+                    ),
+                () =>
+                    Scan(
+                        DefuddleDom.PreviousElementSibling(h1),
+                        el => DefuddleDom.PreviousElementSibling(el),
+                        true
+                    ),
             ]);
             if (found.Length > 0)
             {

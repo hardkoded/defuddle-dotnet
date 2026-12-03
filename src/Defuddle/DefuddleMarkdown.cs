@@ -1426,7 +1426,8 @@ internal static class DefuddleMarkdown
             + taskListMarker
             + content.TrimJs()
             + (
-                node.NextSibling != null && !content.EndsWith("\n", StringComparison.Ordinal)
+                DefuddleDom.NextSibling(node) != null
+                && !content.EndsWith("\n", StringComparison.Ordinal)
                     ? "\n"
                     : string.Empty
             );
@@ -1627,7 +1628,7 @@ internal static class DefuddleMarkdown
                 || (
                     node.Parent is IElement parent
                     && parent.ClassList.Contains("mwe-math-element")
-                    && parent.PreviousSibling is IElement previous
+                    && DefuddleDom.PreviousSibling(parent) is IElement previous
                     && TurndownDom.NodeName(previous).ToLowerInvariant() == "p"
                 )
             )
@@ -1638,8 +1639,8 @@ internal static class DefuddleMarkdown
         }
 
         // For inline math, ensure there is a space before and after only if needed.
-        var prevNode = node.PreviousSibling;
-        var nextNode = node.NextSibling;
+        var prevNode = DefuddleDom.PreviousSibling(node);
+        var nextNode = DefuddleDom.NextSibling(node);
         var prevText = prevNode?.TextContent ?? string.Empty;
         var nextText = nextNode?.TextContent ?? string.Empty;
         var prevChar = prevText.Length > 0 ? prevText.Substring(prevText.Length - 1) : string.Empty;

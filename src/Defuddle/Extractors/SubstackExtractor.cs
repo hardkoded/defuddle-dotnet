@@ -107,8 +107,10 @@ internal sealed class SubstackExtractor : BaseExtractor
                 foreach (
                     var candidate in new[]
                     {
-                        feedCommentBody.NextElementSibling,
-                        feedCommentBody.ParentElement?.NextElementSibling,
+                        DefuddleDom.NextElementSibling(feedCommentBody),
+                        feedCommentBody.ParentElement is { } parent
+                            ? DefuddleDom.NextElementSibling(parent)
+                            : null,
                     }
                 )
                 {

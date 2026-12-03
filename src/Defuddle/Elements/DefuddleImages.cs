@@ -650,7 +650,7 @@ internal static class DefuddleImages
             }
 
             // Look for text elements that follow the image
-            var nextElement = img.NextElementSibling;
+            var nextElement = DefuddleDom.NextElementSibling(img);
             while (nextElement != null)
             {
                 // Check if it's a text element (em, strong, span, etc.)
@@ -662,7 +662,7 @@ internal static class DefuddleImages
                     return nextElement;
                 }
 
-                nextElement = nextElement.NextElementSibling;
+                nextElement = DefuddleDom.NextElementSibling(nextElement);
             }
         }
 
@@ -1056,15 +1056,14 @@ internal static class DefuddleImages
         div.InnerHtml = html;
         if (DefuddleDom.IsDeeperThan(div, DefuddleDom.MaxDepth))
         {
-            fragment.AppendChild(doc.CreateTextNode(DefuddleDom.GetPlainText(div)));
+            DefuddleDom.AppendToFragment(
+                fragment,
+                doc.CreateTextNode(DefuddleDom.GetPlainText(div))
+            );
             return fragment;
         }
 
-        foreach (var child in div.ChildNodes.ToList())
-        {
-            fragment.AppendChild(child);
-        }
-
+        DefuddleDom.MoveChildren(div, fragment);
         return fragment;
     }
 }

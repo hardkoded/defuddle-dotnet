@@ -294,9 +294,9 @@ public sealed partial class DefuddleParser
 
             for (var current = node; current != null; current = current.Parent)
             {
-                if (current.NextSibling != null)
+                if (DefuddleDom.NextSibling(current) != null)
                 {
-                    return current.NextSibling;
+                    return DefuddleDom.NextSibling(current);
                 }
             }
 

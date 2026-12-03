@@ -75,7 +75,9 @@ internal static class TurndownRules
         yield return new TurndownRule(
             (node, _) =>
             {
-                var hasSiblings = node.PreviousSibling != null || node.NextSibling != null;
+                var hasSiblings =
+                    DefuddleDom.PreviousSibling(node) != null
+                    || DefuddleDom.NextSibling(node) != null;
                 var isCodeBlock =
                     node.Parent != null
                     && TurndownDom.NodeName(node.Parent) == "PRE"
@@ -159,7 +161,8 @@ internal static class TurndownRules
         return prefix
             + content
             + (
-                node.NextSibling != null && !content.EndsWith("\n", StringComparison.Ordinal)
+                DefuddleDom.NextSibling(node) != null
+                && !content.EndsWith("\n", StringComparison.Ordinal)
                     ? "\n"
                     : string.Empty
             );
