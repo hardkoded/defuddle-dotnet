@@ -30,6 +30,14 @@ internal sealed class TurndownOptions
     public string Br { get; set; } = "  ";
 
     public bool PreformattedCode { get; set; }
+
+    /// <summary>Renders a node that is kept. Maps to <c>keepReplacement</c>.</summary>
+    public Func<string, INode, TurndownOptions, string> KeepReplacement { get; set; } =
+        (_, node, _) =>
+        {
+            var html = ((IElement)node).OuterHtml;
+            return TurndownService.IsBlock(node) ? "\n\n" + html + "\n\n" : html;
+        };
 }
 
 /// <summary>A Turndown rule: a filter and a replacement.</summary>
@@ -132,13 +140,7 @@ internal sealed class TurndownService
     /// <summary>Keeps the nodes that match as HTML.</summary>
     public TurndownService Keep(params string[] tagNames)
     {
-        _keep.Insert(
-            0,
-            TurndownRule.ForTags(
-                (_, node, _) => IsBlock(node) ? "\n\n" + OuterHtml(node) + "\n\n" : OuterHtml(node),
-                tagNames
-            )
-        );
+        _keep.Insert(0, TurndownRule.ForTags(Options.KeepReplacement, tagNames));
         return this;
     }
 
@@ -169,8 +171,6 @@ internal sealed class TurndownService
 
         return value;
     }
-
-    private static string OuterHtml(INode node) => ((IElement)node).OuterHtml;
 
     private string Turndown(IElement root)
     {
