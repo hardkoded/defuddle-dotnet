@@ -20,7 +20,7 @@ The tests of the command line tool (`cli.test.ts`, `cli-exit.test.ts`, `fetch.te
 | Upstream file and test | Reason |
 | --- | --- |
 | `gmail-published-date.test.ts`: reports the date Gmail rendered, whatever the reader timezone | The test changes the time zone of the running process. .NET cannot do that safely while other tests run. |
-| `math-variants.test.ts`: full converts LaTeX-only math to MathML | The LaTeX-to-MathML converter (`temml`) is not ported. |
+| `math-variants.test.ts`: full converts LaTeX-only math to MathML | The LaTeX-to-MathML converter (`temml`) is not ported yet. Tracked by #13, #14, #15 and #16. |
 | `math-variants.test.ts`: full falls back to LaTeX text when LaTeX conversion throws | Mocks `temml`. |
 | `math-variants.test.ts`: full falls back to LaTeX text when conversion yields no math element | Mocks `temml`. |
 | `math-variants.test.ts`: math.core does not import full-build conversion libraries | Scans the imports of the TypeScript sources. The port is one assembly. |
