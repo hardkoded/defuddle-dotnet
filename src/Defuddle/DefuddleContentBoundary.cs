@@ -17,26 +17,20 @@ internal static class DefuddleContentBoundary
     private const string SkipAncestorSelector =
         "aside, nav, header, footer, form, " + DialogSelector;
 
-    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(2);
-
-    private static readonly Regex s_datePattern = new(
+    private static readonly Regex s_datePattern = DefuddleJsRegex.Create(
         @"(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*|\d{4}[-/]\d{1,2}[-/]\d{1,2})",
-        RegexOptions.IgnoreCase,
-        s_timeout
+        RegexOptions.IgnoreCase
     );
 
-    private static readonly Regex s_bylinePattern = new(
+    private static readonly Regex s_bylinePattern = DefuddleJsRegex.Create(
         @"^by\s+\S",
-        RegexOptions.IgnoreCase,
-        s_timeout
+        RegexOptions.IgnoreCase
     );
 
-    private static readonly Regex s_sentencePunct = new(@"[.!?]", RegexOptions.None, s_timeout);
+    private static readonly Regex s_sentencePunct = DefuddleJsRegex.Create(@"[.!?]");
 
-    private static readonly Regex s_hiddenClass = new(
-        @"\b(?:isHidden(?:-[A-Za-z0-9_]+)?|is-hidden)\b",
-        RegexOptions.None,
-        s_timeout
+    private static readonly Regex s_hiddenClass = DefuddleJsRegex.Create(
+        @"\b(?:isHidden(?:-[A-Za-z0-9_]+)?|is-hidden)\b"
     );
 
     private static readonly HashSet<string> s_candidateTags =
@@ -272,7 +266,7 @@ internal static class DefuddleContentBoundary
             return false;
         }
 
-        var text = (el.TextContent ?? string.Empty).Trim();
+        var text = (el.TextContent ?? string.Empty).TrimJs();
         if (text.Length == 0)
         {
             return false;

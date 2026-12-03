@@ -72,7 +72,7 @@ internal static class DefuddleConstants
         @".jwplayer",
         @".ad:not([class*=""gradient""])",
         @"[class^=""ad-"" i]",
-        @"[class$=""-ad"" i]",
+        @"[class$=""-ad"" i]:not([class~=""with-ad"" i])", // mixed article/ad wrappers (Puck)
         @"[data-ad-wrapper]",
         @"[id^=""ad-"" i]",
         @"[id$=""-ad"" i]",
@@ -115,7 +115,6 @@ internal static class DefuddleConstants
         @".contributor",
         @".date",
         @"#date",
-        @"[data-date]",
         @".entry-meta",
         @".meta",
         @".tags",
@@ -186,13 +185,14 @@ internal static class DefuddleConstants
         @"[data-component-name=""DigestPostEmbed""]",
         @"[data-component-name=""SubscribeWidgetToDOM""]",
         @"[class*=""digestPostEmbed""]",
+        @"[aria-label=""Voiceover player""]", // sits outside the post body on custom domains
         @".noprint",
         @"[data-print-layout=""hide"" i]",
         @"[data-block=""donotprint"" i]",
         @"[class*=""clickable-icon"" i]",
         @"li span[class*=""ltx_tag"" i][class*=""ltx_tag_item"" i]",
         @"a[href^=""#""][class*=""anchor"" i]",
-        @"a[href^=""#""][class*=""ref"" i]:not(.ltx_ref):not(.footnote-backref)",
+        @"a[href^=""#""][class*=""ref"" i]:not(.ltx_ref):not(.footnote-backref):not(.reference)",
         @"[data-container*=""most-viewed"" i]",
         @".sidebar",
         @".Sidebar",
@@ -473,7 +473,7 @@ internal static class DefuddleConstants
         @"jswarning",
         @"js-warning",
         @"jumplink",
-        @"jumpto",
+        @"(?<![a-z0-9])jumpto(?![a-z0-9])",
         @"jump-to-",
         @"js-skip-to-content",
         @"keepreading",
@@ -1442,12 +1442,10 @@ internal static class DefuddleConstants
             TestAttributes.Select(attribute => "[" + attribute + "]")
         );
         var partial = string.Join("|", PartialSelectors);
-        var timeout = TimeSpan.FromSeconds(2);
-        PartialSelectorsRegex = new Regex(partial, RegexOptions.IgnoreCase, timeout);
-        PartialSelectorsAnchoredRegex = new Regex(
-            "^(?:" + partial + ")$",
-            RegexOptions.IgnoreCase,
-            timeout
+        PartialSelectorsRegex = DefuddleJsRegex.Create(partial, RegexOptions.IgnoreCase);
+        PartialSelectorsAnchoredRegex = DefuddleJsRegex.Create(
+            "^(?:" + partial + ")\\z",
+            RegexOptions.IgnoreCase
         );
     }
 }
