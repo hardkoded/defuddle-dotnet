@@ -11,8 +11,6 @@ namespace Defuddle;
 /// <summary>Removes boilerplate and metadata by content patterns. Maps to <c>defuddle/src/removals/content-patterns.ts</c>.</summary>
 internal static class DefuddleContentPatterns
 {
-    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(2);
-
     private static readonly Regex s_contentDatePattern = Re(
         @"(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*|\d{4}[-/]\d{1,2}[-/]\d{1,2})",
         RegexOptions.IgnoreCase
@@ -28,7 +26,12 @@ internal static class DefuddleContentPatterns
         RegexOptions.IgnoreCase
     );
 
-    private static readonly Regex s_bylineUppercasePattern = Re(@"^\p{Lu}", RegexOptions.None);
+    // Not an ECMAScript regex: it needs the Unicode categories.
+    private static readonly Regex s_bylineUppercasePattern = new(
+        @"^\p{Lu}",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
 
     private static readonly Regex s_startsWithByPattern = Re(
         @"^(?:posted\s+)?by\s+\S",
@@ -53,7 +56,7 @@ internal static class DefuddleContentPatterns
         Re(@"^Originally (?:published|appeared) (?:in|on|at)\b", RegexOptions.IgnoreCase),
         Re(@"^Any re-?use permitted\b", RegexOptions.IgnoreCase),
         Re(@"^©\s*(?:Copyright\s+)?\d{4}", RegexOptions.IgnoreCase),
-        Re(@"^Comments?\z", RegexOptions.IgnoreCase),
+        Re(@"^Comments\z", RegexOptions.IgnoreCase),
         Re(@"^Leave a (?:comment|reply)\z", RegexOptions.IgnoreCase),
         Re(@"^Loading\.{3}\z", RegexOptions.None),
         Re(@"^Affiliate links\b.*\b(?:earn|commission)", RegexOptions.IgnoreCase),
@@ -184,6 +187,11 @@ internal static class DefuddleContentPatterns
 
     private static readonly Regex s_camelCaseBoundary = Re(@"([a-z])([A-Z])", RegexOptions.None);
 
+    private static readonly Regex s_urlScheme = Re(
+        @"^\s*[a-z][a-z0-9+.-]*:",
+        RegexOptions.IgnoreCase
+    );
+
     private static readonly Regex s_wwwPrefix = Re(@"^www\.", RegexOptions.None);
 
     /// <summary>
@@ -206,7 +214,7 @@ internal static class DefuddleContentPatterns
             .Replace('„', '"')
             .Replace('‟', '"')
             .Replace("…", "...");
-        return s_whitespace.Replace(normalized, " ").Trim().ToLowerInvariant();
+        return s_whitespace.Replace(normalized, " ").TrimJs().ToLowerInvariant();
     }
 
     /// <summary>
@@ -274,6 +282,7 @@ internal static class DefuddleContentPatterns
             return;
         }
 
+        Record(debugRemovals, "eyebrow label", prev, "removeEyebrowLabel");
         prev.Remove();
     }
 
@@ -307,6 +316,7 @@ internal static class DefuddleContentPatterns
                 target = target.ParentElement;
             }
 
+            Record(debugRemovals, "breadcrumb navigation list", target);
             target.Remove();
         }
 
@@ -349,13 +359,14 @@ internal static class DefuddleContentPatterns
                     continue;
                 }
 
+                Record(debugRemovals, "promotional banner link", link);
                 link.Remove();
             }
         }
 
         // Remove hero header blocks: containers near the top of content that wrap date, title heading, author,
         // tags, and a hero image together.
-        RemoveHeroHeader(mainContent, contentStart);
+        RemoveHeroHeader(mainContent, contentStart, debugRemovals);
 
         // Remove "Listen to this article" audio player widgets. Also remove pre-content audio/video in short
         // containers (player UI without prose).
@@ -399,13 +410,15 @@ internal static class DefuddleContentPatterns
                 && ContentScorer.CountWords(containerText) <= 25;
             if (isListenWidget || isPreContentPlayer)
             {
+                Record(debugRemovals, "audio player widget", container);
                 container.Remove();
             }
         }
 
         var contentText = mainContent.TextContent ?? string.Empty;
         Uri? parsedPageUrl = null;
-        if (Uri.TryCreate(url, UriKind.Absolute, out var parsedUri))
+        // The scheme test keeps a rooted path from parsing as a file URL on Unix, where new URL() throws.
+        if (s_urlScheme.IsMatch(url) && Uri.TryCreate(url, UriKind.Absolute, out var parsedUri))
         {
             parsedPageUrl = parsedUri;
         }
@@ -485,6 +498,7 @@ internal static class DefuddleContentPatterns
             {
                 if (s_tocHeading.IsMatch(Text(prevEl)))
                 {
+                    Record(debugRemovals, "table of contents heading", prevEl);
                     prevEl.Remove();
                 }
             }
@@ -492,6 +506,7 @@ internal static class DefuddleContentPatterns
             // Remove surrounding HR separators that framed the ToC
             var prevSib = target.PreviousElementSibling;
             var nextSib = target.NextElementSibling;
+            Record(debugRemovals, "table of contents", target);
             target.Remove();
             if (prevSib?.TagName == "HR")
             {
@@ -564,6 +579,7 @@ internal static class DefuddleContentPatterns
                     target = target.ParentElement;
                 }
 
+                Record(debugRemovals, "timezone widget", target);
                 target.Remove();
                 continue;
             }
@@ -571,6 +587,7 @@ internal static class DefuddleContentPatterns
             // Remove standalone "Pinned" labels (e.g. live blog pinned post markers).
             if (words == 1 && s_pinnedLabelPattern.IsMatch(text))
             {
+                Record(debugRemovals, "pinned label", el);
                 el.Remove();
                 continue;
             }
@@ -578,7 +595,13 @@ internal static class DefuddleContentPatterns
             // Remove pre-content elements duplicating the page title or description. Targets non-heading title
             // elements (div, span) on sites with non-semantic markup: the title/description are already
             // extracted as metadata fields.
-            foreach (var normalized in new[] { normalizedTitle, normalizedDesc })
+            foreach (
+                var (normalized, reason) in new[]
+                {
+                    (normalizedTitle, "duplicate title"),
+                    (normalizedDesc, "duplicate description"),
+                }
+            )
             {
                 if (
                     normalized.Length > 0
@@ -587,6 +610,7 @@ internal static class DefuddleContentPatterns
                     && NormalizeText(text) == normalized
                 )
                 {
+                    Record(debugRemovals, reason, el);
                     el.Remove();
                     break;
                 }
@@ -615,6 +639,7 @@ internal static class DefuddleContentPatterns
                         .Any(b => ContentScorer.CountWords(b.TextContent) > 8)
                 )
                 {
+                    Record(debugRemovals, "article metadata header block", el);
                     el.Remove();
                     continue;
                 }
@@ -642,6 +667,7 @@ internal static class DefuddleContentPatterns
 
                     if ((double)linkTextLen / (text.Length == 0 ? 1 : text.Length) >= 0.8)
                     {
+                        Record(debugRemovals, "category badge", el);
                         el.Remove();
                         continue;
                     }
@@ -658,6 +684,7 @@ internal static class DefuddleContentPatterns
             )
             {
                 var target = WalkUpToWrapper(el, text, mainContent);
+                Record(debugRemovals, "author byline", target);
                 target.Remove();
                 bylineFound = true;
                 continue;
@@ -680,9 +707,10 @@ internal static class DefuddleContentPatterns
                     cleaned = pattern.Replace(cleaned, string.Empty);
                 }
 
-                if (cleaned.Trim().Length == 0)
+                if (cleaned.TrimJs().Length == 0)
                 {
                     var target = hasDate ? el : WalkUpToWrapper(el, text, mainContent);
+                    Record(debugRemovals, "read time metadata", target);
                     target.Remove();
                     continue;
                 }
@@ -704,7 +732,7 @@ internal static class DefuddleContentPatterns
                     residual = pattern.Replace(residual, string.Empty);
                 }
 
-                residual = residual.Trim();
+                residual = residual.TrimJs();
                 if (residual.Length > 0)
                 {
                     var nameWords = s_whitespace.Split(residual).Where(w => w.Length > 0).ToList();
@@ -715,6 +743,7 @@ internal static class DefuddleContentPatterns
                     )
                     {
                         var target = WalkUpToWrapper(el, text, mainContent);
+                        Record(debugRemovals, "author date metadata", target);
                         target.Remove();
                         authorDateFound = true;
                         continue;
@@ -731,10 +760,11 @@ internal static class DefuddleContentPatterns
                     residual = pattern.Replace(residual, string.Empty);
                 }
 
-                residual = s_residualSeparators.Replace(residual, string.Empty).Trim();
+                residual = s_residualSeparators.Replace(residual, string.Empty).TrimJs();
                 if (residual.Length == 0)
                 {
                     var target = WalkUpToWrapper(el, text, mainContent);
+                    Record(debugRemovals, "standalone date metadata", target);
                     target.Remove();
                     continue;
                 }
@@ -805,6 +835,7 @@ internal static class DefuddleContentPatterns
                 continue;
             }
 
+            Record(debugRemovals, "boundary date element", target);
             target.Remove();
         }
 
@@ -820,6 +851,19 @@ internal static class DefuddleContentPatterns
 
             // Skip the standardized footnotes list
             if (list.Closest("#footnotes") != null)
+            {
+                continue;
+            }
+
+            // Skip sub-lists: they belong to the parent list item, and are typically introduced by its text
+            // (e.g. "for scrolling:")
+            if (list.ParentElement?.Closest("li") != null)
+            {
+                continue;
+            }
+
+            // A list in a table cell is the cell's content
+            if (list.Closest("td, th") != null)
             {
                 continue;
             }
@@ -896,16 +940,14 @@ internal static class DefuddleContentPatterns
             }
 
             var target = WalkUpToWrapper(list, listText, mainContent);
+            Record(debugRemovals, "blog metadata list", target);
             target.Remove();
         }
 
         // Remove section breadcrumbs and back-navigation links. Matches short elements (div, span, p) containing
         // a link to a parent path, and bare <a> elements used as standalone back links (e.g. "← back").
         var urlPath = parsedPageUrl?.AbsolutePath ?? string.Empty;
-        var pageHost =
-            parsedPageUrl == null
-                ? string.Empty
-                : s_wwwPrefix.Replace(parsedPageUrl.Host, string.Empty);
+        var pageHost = parsedPageUrl == null ? string.Empty : Hostname(parsedPageUrl);
         if (urlPath.Length > 0)
         {
             var shortElements = mainContent.QuerySelectorAll("div, span, p, a[href]");
@@ -977,6 +1019,12 @@ internal static class DefuddleContentPatterns
                     continue;
                 }
 
+                // Breadcrumbs point within the same site: an off-site path prefix match is content
+                if (Hostname(linkUri) != pageHost)
+                {
+                    continue;
+                }
+
                 var linkPath = linkUri.AbsolutePath;
 
                 // Also catch index.html links to a parent directory (e.g. ../index.html)
@@ -984,12 +1032,17 @@ internal static class DefuddleContentPatterns
                 var isParentIndex =
                     s_parentIndexFile.IsMatch(linkPath.Split('/').Last())
                     && urlPath.StartsWith(linkDir, StringComparison.Ordinal);
+                // Whole segments only: /blog is a parent of /blog/2024/post but not of /blogosphere/post
+                var parentPrefix = linkPath.EndsWith("/", StringComparison.Ordinal)
+                    ? linkPath
+                    : linkPath + "/";
                 if (
                     linkPath != "/"
                     && linkPath != urlPath
-                    && (urlPath.StartsWith(linkPath, StringComparison.Ordinal) || isParentIndex)
+                    && (urlPath.StartsWith(parentPrefix, StringComparison.Ordinal) || isParentIndex)
                 )
                 {
+                    Record(debugRemovals, "section breadcrumb", el);
                     el.Remove();
                 }
             }
@@ -1071,7 +1124,7 @@ internal static class DefuddleContentPatterns
                                 link.GetAttribute("href") ?? string.Empty,
                                 out var linkUri
                             )
-                            && s_wwwPrefix.Replace(linkUri.Host, string.Empty) == pageHost
+                            && Hostname(linkUri) == pageHost
                         )
                         {
                             allExternalLinks = false;
@@ -1096,6 +1149,8 @@ internal static class DefuddleContentPatterns
                     continue;
                 }
 
+                Record(debugRemovals, "trailing external link list", heading);
+                Record(debugRemovals, "trailing external link list", list);
                 list.Remove();
                 heading.Remove();
             }
@@ -1171,6 +1226,7 @@ internal static class DefuddleContentPatterns
                 });
                 if (allLinkDense)
                 {
+                    Record(debugRemovals, "trailing related posts block", lastChild);
                     lastChild.Remove();
                 }
             }
@@ -1245,6 +1301,7 @@ internal static class DefuddleContentPatterns
                 {
                     foreach (var el in trailingEls)
                     {
+                        Record(debugRemovals, "trailing thin section", el);
                         el.Remove();
                     }
                 }
@@ -1306,13 +1363,14 @@ internal static class DefuddleContentPatterns
                     // directly.
                     if (!ReferenceEquals(target, el) && el.NextElementSibling == null)
                     {
+                        Record(debugRemovals, "boilerplate text", el);
                         el.Remove();
                     }
 
                     continue;
                 }
 
-                RemoveTrailingWithCascade(target, mainContent);
+                RemoveTrailingWithCascade(target, mainContent, debugRemovals);
                 break;
             }
         }
@@ -1349,6 +1407,7 @@ internal static class DefuddleContentPatterns
                     continue;
                 }
 
+                Record(debugRemovals, "inline related content section", target);
                 target.Remove();
                 continue;
             }
@@ -1361,12 +1420,13 @@ internal static class DefuddleContentPatterns
                     continue;
                 }
 
-                RemoveTrailingSiblings(heading, true);
+                RemoveTrailingSiblings(heading, true, debugRemovals);
             }
             else
             {
-                RemoveThinPrecedingSection(target);
-                RemoveTrailingWithCascade(target, mainContent);
+                RemoveThinPrecedingSection(target, debugRemovals);
+                Record(debugRemovals, "related content section", target);
+                RemoveTrailingWithCascade(target, mainContent, debugRemovals);
             }
 
             break;
@@ -1397,6 +1457,7 @@ internal static class DefuddleContentPatterns
                 continue;
             }
 
+            Record(debugRemovals, "related content intro", el);
             el.Remove();
         }
 
@@ -1479,8 +1540,9 @@ internal static class DefuddleContentPatterns
                 continue;
             }
 
-            RemoveThinPrecedingSection(target);
-            RemoveTrailingSiblings(target, true);
+            RemoveThinPrecedingSection(target, debugRemovals);
+            Record(debugRemovals, "related post cards", target);
+            RemoveTrailingSiblings(target, true, debugRemovals);
             break;
         }
 
@@ -1521,6 +1583,7 @@ internal static class DefuddleContentPatterns
                 target = target.ParentElement;
             }
 
+            Record(debugRemovals, "newsletter signup", target);
             target.Remove();
             break;
         }
@@ -1539,6 +1602,7 @@ internal static class DefuddleContentPatterns
                 continue;
             }
 
+            Record(debugRemovals, "newsletter signup list", el);
             el.Remove();
             break;
         }
@@ -1599,6 +1663,7 @@ internal static class DefuddleContentPatterns
             }
 
             var target = WalkUpIsolated(el, mainContent);
+            Record(debugRemovals, "author contact block", target);
             target.Remove();
             break;
         }
@@ -1615,6 +1680,11 @@ internal static class DefuddleContentPatterns
 
             var elText = Text(el);
             if (!s_shareAuthorLabel.IsMatch(elText))
+            {
+                continue;
+            }
+
+            if (el.Closest("pre, code") != null || el.QuerySelector("pre, code") != null)
             {
                 continue;
             }
@@ -1639,6 +1709,7 @@ internal static class DefuddleContentPatterns
                 continue;
             }
 
+            Record(debugRemovals, "author/share widget", container);
             container.Remove();
         }
 
@@ -1653,6 +1724,11 @@ internal static class DefuddleContentPatterns
 
             var text = Text(el);
             if (!s_socialCounterPattern.IsMatch(text))
+            {
+                continue;
+            }
+
+            if (el.Closest("pre, code") != null || el.QuerySelector("pre, code") != null)
             {
                 continue;
             }
@@ -1673,6 +1749,7 @@ internal static class DefuddleContentPatterns
             }
 
             var target = WalkUpToWrapper(el, text, mainContent);
+            Record(debugRemovals, "social engagement counter", target);
             target.Remove();
         }
 
@@ -1732,14 +1809,15 @@ internal static class DefuddleContentPatterns
                 continue;
             }
 
+            Record(debugRemovals, "trailing tag link block", el);
             el.Remove();
         }
     }
 
     private static Regex Re(string pattern, RegexOptions options) =>
-        new(pattern, options, s_timeout);
+        DefuddleJsRegex.Create(pattern, options);
 
-    private static string Text(IElement el) => (el.TextContent ?? string.Empty).Trim();
+    private static string Text(IElement el) => (el.TextContent ?? string.Empty).TrimJs();
 
     private static string Prefix(string text, int length) =>
         text.Length <= length ? text : text.Substring(0, length);
@@ -1875,7 +1953,32 @@ internal static class DefuddleContentPatterns
         return false;
     }
 
-    private static void RemoveTrailingSiblings(IElement element, bool removeSelf)
+    private static void Record(
+        List<DebugRemoval>? debugRemovals,
+        string reason,
+        IElement element,
+        string step = "removeByContentPattern"
+    ) =>
+        debugRemovals?.Add(
+            new DebugRemoval
+            {
+                Step = step,
+                Reason = reason,
+                Text = DefuddleDom.TextPreview(element),
+            }
+        );
+
+    // JavaScript URL.hostname without a leading "www.". A mailto URL has no host there, unlike System.Uri.
+    private static string Hostname(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeMailto
+            ? string.Empty
+            : s_wwwPrefix.Replace(uri.Host, string.Empty);
+
+    private static void RemoveTrailingSiblings(
+        IElement element,
+        bool removeSelf,
+        List<DebugRemoval>? debugRemovals
+    )
     {
         var sibling = element.NextElementSibling;
         while (sibling != null)
@@ -1887,19 +1990,25 @@ internal static class DefuddleContentPatterns
                 continue;
             }
 
+            Record(debugRemovals, "trailing non-content", sibling);
             sibling.Remove();
             sibling = next;
         }
 
         if (removeSelf)
         {
+            Record(debugRemovals, "boilerplate text", element);
             element.Remove();
         }
     }
 
     // Remove `target` and all following siblings, then cascade upward removing trailing siblings at each
     // ancestor level up to `mainContent`.
-    private static void RemoveTrailingWithCascade(IElement target, IElement mainContent)
+    private static void RemoveTrailingWithCascade(
+        IElement target,
+        IElement mainContent,
+        List<DebugRemoval>? debugRemovals
+    )
     {
         var ancestors = new List<IElement>();
         var anc = target.ParentElement;
@@ -1909,10 +2018,10 @@ internal static class DefuddleContentPatterns
             anc = anc.ParentElement;
         }
 
-        RemoveTrailingSiblings(target, true);
+        RemoveTrailingSiblings(target, true, debugRemovals);
         foreach (var ancestor in ancestors)
         {
-            RemoveTrailingSiblings(ancestor, false);
+            RemoveTrailingSiblings(ancestor, false, debugRemovals);
         }
     }
 
@@ -1950,7 +2059,10 @@ internal static class DefuddleContentPatterns
 
     // If the element immediately preceding `target` is a thin section (< 50 words, no content elements), remove
     // it. These are typically CTA or promo blocks before related-posts sections.
-    private static void RemoveThinPrecedingSection(IElement target)
+    private static void RemoveThinPrecedingSection(
+        IElement target,
+        List<DebugRemoval>? debugRemovals
+    )
     {
         var prevSib = target.PreviousElementSibling;
         if (prevSib == null)
@@ -1976,13 +2088,18 @@ internal static class DefuddleContentPatterns
             return;
         }
 
+        Record(debugRemovals, "thin CTA section", prevSib);
         prevSib.Remove();
     }
 
     // Remove "hero header" blocks: wrappers that group a heading, a <time>, and typically a hero image/byline at
     // the top of a blog post. A <time> above the content boundary is the entry point; we walk up toward the
     // largest ancestor that still has little prose (contains h1 + time but < 30 non-metadata words).
-    private static void RemoveHeroHeader(IElement mainContent, IElement? contentStart)
+    private static void RemoveHeroHeader(
+        IElement mainContent,
+        IElement? contentStart,
+        List<DebugRemoval>? debugRemovals
+    )
     {
         var timeElements = mainContent.QuerySelectorAll("time");
         if (timeElements.Length == 0)
@@ -2058,6 +2175,7 @@ internal static class DefuddleContentPatterns
 
             if (bestBlock != null)
             {
+                Record(debugRemovals, "hero header block", bestBlock);
                 bestBlock.Remove();
                 return;
             }

@@ -14,8 +14,6 @@ namespace Defuddle;
 /// <summary>Scores elements to find the main content and to remove non-content blocks. Maps to <c>ContentScorer</c> in <c>defuddle/src/removals/scoring.ts</c>.</summary>
 internal static class ContentScorer
 {
-    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(2);
-
     private static readonly string[] s_contentIndicators =
     [
         "admonition",
@@ -105,68 +103,50 @@ internal static class ContentScorer
     ];
 
     // Social media profile URL pattern, used to detect author bios.
-    private static readonly Regex s_socialProfilePattern = new(
+    private static readonly Regex s_socialProfilePattern = DefuddleJsRegex.Create(
         @"\b(linkedin\.com\/(in|company)\/|twitter\.com\/(?!intent\b)\w|x\.com\/(?!intent\b)\w|facebook\.com\/(?!share\b)\w|instagram\.com\/\w|threads\.net\/\w|mastodon\.\w)",
-        RegexOptions.IgnoreCase | RegexOptions.ECMAScript,
-        s_timeout
+        RegexOptions.IgnoreCase
     );
 
     // Date pattern for detecting standalone bylines. No leading \b because textContent can concatenate adjacent elements without whitespace.
-    private static readonly Regex s_datePattern = new(
+    private static readonly Regex s_datePattern = DefuddleJsRegex.Create(
         @"(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)",
-        RegexOptions.IgnoreCase | RegexOptions.ECMAScript,
-        s_timeout
+        RegexOptions.IgnoreCase
     );
 
     // Author attribution pattern: case-sensitive "By" + capitalized name.
-    private static readonly Regex s_bylinePattern = new(
-        @"\bBy\s+[A-Z]",
-        RegexOptions.ECMAScript,
-        s_timeout
-    );
+    private static readonly Regex s_bylinePattern = DefuddleJsRegex.Create(@"\bBy\s+[A-Z]");
 
     // Pre-compiled navigation indicator regexes for ScoreNonContentBlock.
     private static readonly Regex[] s_navigationIndicatorRegexes = s_navigationIndicators
-        .Select(indicator => new Regex(
-            @"\b" + Regex.Replace(indicator, @"\s+", @"\s+") + @"\b",
-            RegexOptions.ECMAScript,
-            s_timeout
-        ))
+        .Select(indicator => DefuddleJsRegex.Create(@"\b" + indicator.Replace(" ", @"\s+") + @"\b"))
         .ToArray();
 
     // Single combined regex for heading text matching in IsLikelyContent.
-    private static readonly Regex s_navigationHeadingPattern = new(
-        string.Join("|", s_navigationIndicators.Select(i => Regex.Replace(i, @"\s+", @"\s+"))),
-        RegexOptions.IgnoreCase | RegexOptions.ECMAScript,
-        s_timeout
+    private static readonly Regex s_navigationHeadingPattern = DefuddleJsRegex.Create(
+        string.Join("|", s_navigationIndicators.Select(i => i.Replace(" ", @"\s+"))),
+        RegexOptions.IgnoreCase
     );
 
     // Table of contents heading labels, excluded from heading wrapper protection.
-    private static readonly Regex s_tocHeadingPattern = new(
-        @"^(?:table of )?contents$|^on this page$|^in this (?:article|guide|post)$",
-        RegexOptions.IgnoreCase | RegexOptions.ECMAScript,
-        s_timeout
+    private static readonly Regex s_tocHeadingPattern = DefuddleJsRegex.Create(
+        @"^(?:table of )?contents\z|^on this page\z|^in this (?:article|guide|post)\z",
+        RegexOptions.IgnoreCase
     );
 
     // Date pattern for content scoring (extended with year).
-    private static readonly Regex s_contentDatePattern = new(
+    private static readonly Regex s_contentDatePattern = DefuddleJsRegex.Create(
         @"\b(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s+\d{4})\b",
-        RegexOptions.IgnoreCase | RegexOptions.ECMAScript,
-        s_timeout
+        RegexOptions.IgnoreCase
     );
 
     // Author attribution pattern for content scoring.
-    private static readonly Regex s_contentAuthorPattern = new(
+    private static readonly Regex s_contentAuthorPattern = DefuddleJsRegex.Create(
         @"\b(?:by|written by|author:)\s+[A-Za-z\s]+\b",
-        RegexOptions.IgnoreCase | RegexOptions.ECMAScript,
-        s_timeout
+        RegexOptions.IgnoreCase
     );
 
-    private static readonly Regex s_endPunctuation = new(
-        @"[.?!]",
-        RegexOptions.ECMAScript,
-        s_timeout
-    );
+    private static readonly Regex s_endPunctuation = DefuddleJsRegex.Create(@"[.?!]");
 
     /// <summary>Counts words. Each CJK character counts as one word. Maps to <c>countWords</c> in <c>utils.ts</c>.</summary>
     public static int CountWords(string? text)
@@ -348,17 +328,11 @@ internal static class ContentScorer
     )
     {
         // Track all elements to be removed
-        var elementsToRemove = new HashSet<IElement>();
+        var elementsToRemove = new List<(IElement Element, double Score)>();
         var blockElements = document.QuerySelectorAll(DefuddleConstants.BlockElementsSelector);
 
         foreach (var element in blockElements)
         {
-            // Skip elements that are already marked for removal
-            if (elementsToRemove.Contains(element))
-            {
-                continue;
-            }
-
             // Skip ancestors of mainContent to avoid disconnecting it
             if (mainContent != null && element.Contains(mainContent))
             {
@@ -391,19 +365,21 @@ internal static class ContentScorer
             }
 
             // If the score is below the threshold, mark for removal
-            if (ScoreNonContentBlock(element) < 0)
+            var score = ScoreNonContentBlock(element);
+            if (score < 0)
             {
-                elementsToRemove.Add(element);
+                elementsToRemove.Add((element, score));
             }
         }
 
         // Remove all collected elements in a single pass
-        foreach (var element in elementsToRemove)
+        foreach (var (element, score) in elementsToRemove)
         {
             debugRemovals?.Add(
                 new DebugRemoval
                 {
                     Step = "scoreAndRemove",
+                    Reason = "score: " + score.ToString(CultureInfo.InvariantCulture),
                     Text = DefuddleDom.TextPreview(element),
                 }
             );
@@ -449,8 +425,8 @@ internal static class ContentScorer
         var headingChild = element.QuerySelector("h1, h2, h3, h4, h5, h6");
         if (headingChild != null)
         {
-            var headingText = (headingChild.TextContent ?? string.Empty).Trim();
-            if (headingText.Length > 0 && headingText == text.Trim())
+            var headingText = (headingChild.TextContent ?? string.Empty).TrimJs();
+            if (headingText.Length > 0 && headingText == text.TrimJs())
             {
                 var headingLower = headingText.ToLowerInvariant();
                 if (
@@ -466,17 +442,29 @@ internal static class ContentScorer
         // Check for headings that signal non-content sections (e.g. "Related articles")
         // even if the element has enough text/paragraphs to otherwise look like content.
         // Skip very large elements (1000+ words) as they are likely page-level wrappers.
+        // Also skip elements that contain a non-navigation <h1>: the page title marks an article
+        // wrapper, and a "Comments" or "Related" subsection inside it is scored as its own block.
+        // Otherwise a short article body is removed together with its trailing comments section.
         if (words < 1000)
         {
             var hasNavigationHeading = false;
+            var hasTitleHeading = false;
             foreach (var heading in element.QuerySelectorAll("h1, h2, h3, h4, h5, h6"))
             {
-                var headingText = (heading.TextContent ?? string.Empty).ToLowerInvariant().Trim();
+                var headingText = heading.TextContent.ToLowerInvariant().TrimJs();
                 if (s_navigationHeadingPattern.IsMatch(headingText))
                 {
                     hasNavigationHeading = true;
-                    break;
                 }
+                else if (headingText.Length > 0 && heading.LocalName == "h1")
+                {
+                    hasTitleHeading = true;
+                }
+            }
+
+            if (hasTitleHeading)
+            {
+                hasNavigationHeading = false;
             }
 
             if (hasNavigationHeading)
@@ -731,7 +719,7 @@ internal static class ContentScorer
             return 0;
         }
 
-        var trimmed = value!.Trim();
+        var trimmed = value!.TrimJs();
         var end = 0;
         while (end < trimmed.Length && trimmed[end] >= '0' && trimmed[end] <= '9')
         {

@@ -14,14 +14,13 @@ internal static class DefuddleMetadataBlock
         "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
 
     // Matches dates: "March 24, 2026", "24 March 2026", or "2026-04-07"
-    private static readonly Regex s_date = new(
+    private static readonly Regex s_date = DefuddleJsRegex.Create(
         @"\b(?:"
             + Month
             + @"\s+\d{1,2}[\s,]+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+"
             + Month
             + @"\s+\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\b",
-        RegexOptions.IgnoreCase | RegexOptions.ECMAScript,
-        TimeSpan.FromSeconds(2)
+        RegexOptions.IgnoreCase
     );
 
     /// <summary>

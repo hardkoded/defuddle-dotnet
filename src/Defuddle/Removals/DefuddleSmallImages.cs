@@ -36,12 +36,6 @@ internal static class DefuddleSmallImages
 
     private static readonly Regex s_viewBoxSeparator = new(@"[\s,]+", RegexOptions.None, s_timeout);
 
-    private static readonly Regex s_looksLikeLatex = new(
-        @"\\[a-zA-Z]{2,}",
-        RegexOptions.None,
-        s_timeout
-    );
-
     /// <summary>Creates an identifier for an element, or <c>null</c> when it has nothing to identify it by.</summary>
     public static string? GetElementIdentifier(IElement element)
     {
@@ -169,7 +163,7 @@ internal static class DefuddleSmallImages
                     if (isImg)
                     {
                         var alt = element.GetAttribute("alt") ?? string.Empty;
-                        if (s_looksLikeLatex.IsMatch(alt))
+                        if (DefuddleMathBase.LooksLikeLatexRe.IsMatch(alt))
                         {
                             continue;
                         }
