@@ -20,6 +20,78 @@ internal static class TestHelpers
 
     public static IDocument ParseDocument(string html) => new HtmlParser().ParseDocument(html);
 
+    /// <summary>The <c>Defuddle(document, url, options)</c> function of the Node entry point.</summary>
+    public static Task<DefuddleResponse> DefuddleAsync(
+        string html,
+        string url,
+        DefuddleOptions? options = null
+    ) => DefuddleAsync(ParseDocument(html), url, options);
+
+    public static Task<DefuddleResponse> DefuddleAsync(
+        AngleSharp.Dom.IDocument document,
+        string url,
+        DefuddleOptions? options = null
+    )
+    {
+        options ??= new DefuddleOptions();
+        options.Url = url;
+        return new DefuddleParser(document, options).ParseAsync();
+    }
+
+    /// <summary>Registers an asynchronous extractor for one host, for the life of the returned object.</summary>
+    internal static IDisposable RegisterExtractor(
+        string host,
+        Func<ExtractorResult> result,
+        bool preferred = false,
+        Action? onCanExtractAsync = null
+    )
+    {
+        var mapping = new ExtractorMapping
+        {
+            Patterns = [host],
+            Extractor = (document, url, schema, options) =>
+                new AsyncStubExtractor(
+                    document,
+                    url,
+                    schema,
+                    options,
+                    result,
+                    preferred,
+                    onCanExtractAsync
+                ),
+        };
+        ExtractorRegistry.Register(mapping);
+        return new Registration(mapping);
+    }
+
+    private sealed class Registration(ExtractorMapping mapping) : IDisposable
+    {
+        public void Dispose() => ExtractorRegistry.Unregister(mapping);
+    }
+
+    private sealed class AsyncStubExtractor(
+        AngleSharp.Dom.IDocument document,
+        string url,
+        IReadOnlyList<System.Text.Json.Nodes.JsonNode?>? schemaOrgData,
+        ExtractorOptions? options,
+        Func<ExtractorResult> result,
+        bool preferred,
+        Action? onCanExtractAsync
+    ) : BaseExtractor(document, url, schemaOrgData, options)
+    {
+        public override bool CanExtract() => false;
+
+        public override ExtractorResult Extract() => result();
+
+        public override bool CanExtractAsync()
+        {
+            onCanExtractAsync?.Invoke();
+            return true;
+        }
+
+        public override bool PrefersAsync() => preferred;
+    }
+
     /// <summary>The title and the Markdown content of a page, without the asynchronous extractors.</summary>
     public static (string? Title, string Content) ToMarkdown(
         string html,

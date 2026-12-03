@@ -408,13 +408,14 @@ public sealed partial class DefuddleParser
     }
 
     // Runs on a copy: these fixes would reload images on the caller's page.
-    private static void PrepareImages(IElement? body)
+    private void PrepareImages(IElement? body)
     {
         if (body == null)
         {
             return;
         }
 
+        StepHook?.Invoke("normalizeAttributes");
         NormalizeAttributes(body);
         ResolveNoscriptImages(body);
     }

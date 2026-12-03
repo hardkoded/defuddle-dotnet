@@ -46,6 +46,9 @@ public sealed partial class DefuddleParser
     private HashSet<string>? _smallImages;
     private BaseExtractor? _pipelineExtractor;
 
+    // Lets tests observe the pipeline steps and make them fail, as upstream tests do by mocking modules.
+    internal Action<string>? StepHook { get; set; }
+
     /// <summary>Creates a parser of a document.</summary>
     /// <param name="document">The document to parse. It is not modified.</param>
     /// <param name="options">Options of the parse.</param>
@@ -537,7 +540,16 @@ public sealed partial class DefuddleParser
     private void EnsureMetadata()
     {
         _metaTags ??= CollectMetaTags();
-        _metadata ??= MetadataExtractor.Extract(_doc, GetSchemaOrgData(), _metaTags, _options.Url);
+        if (_metadata == null)
+        {
+            StepHook?.Invoke("extractMetadata");
+            _metadata = MetadataExtractor.Extract(
+                _doc,
+                GetSchemaOrgData(),
+                _metaTags,
+                _options.Url
+            );
+        }
     }
 
     private DefuddleMetadata EmptyMetadata()
@@ -692,6 +704,7 @@ public sealed partial class DefuddleParser
 
         T Step<T>(string name, Func<T> action)
         {
+            StepHook?.Invoke(name);
             if (profile == null)
             {
                 return action();
@@ -732,6 +745,7 @@ public sealed partial class DefuddleParser
             var url = ExtractorUrl(options);
             if (_pipelineExtractor == null)
             {
+                StepHook?.Invoke("findExtractor");
                 var extractor = ExtractorRegistry.FindExtractor(
                     _doc,
                     url,

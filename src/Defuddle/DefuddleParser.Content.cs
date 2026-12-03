@@ -222,8 +222,9 @@ public sealed partial class DefuddleParser
     );
 
     // Finds the smallest element whose text contains the start of the schema text and has at least 80% of its words.
-    private static IElement? FindElementBySchemaText(IElement root, string schemaText)
+    private IElement? FindElementBySchemaText(IElement root, string schemaText)
     {
+        StepHook?.Invoke("findElementBySchemaText");
         var firstParagraph = s_paragraphBreak.Split(schemaText)[0].TrimJs();
         var searchPhrase = (
             firstParagraph.Length > 100 ? firstParagraph.Substring(0, 100) : firstParagraph
