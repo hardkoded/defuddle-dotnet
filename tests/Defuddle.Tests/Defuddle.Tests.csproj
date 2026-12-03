@@ -3,7 +3,7 @@
         <TargetFrameworks>net10.0</TargetFrameworks>
         <TargetFrameworks
             Condition="$([MSBuild]::IsOSPlatform('Windows')) Or '$(TestNetFramework)' == 'true'"
-        >net10.0;net472</TargetFrameworks>
+            >net10.0;net472</TargetFrameworks>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
     </PropertyGroup>
