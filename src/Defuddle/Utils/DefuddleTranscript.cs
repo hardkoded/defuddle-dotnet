@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Defuddle;
 
@@ -42,6 +43,19 @@ internal sealed class BuiltTranscript
 /// </summary>
 internal static class DefuddleTranscript
 {
+    /// <summary>Sites whose name is the wrapper class of a transcript. Maps to <c>TRANSCRIPT_SITES</c>.</summary>
+    public static readonly string[] TranscriptSites = ["bilibili", "youtube"];
+
+    private static readonly Regex s_transcriptClassToken = new(
+        @"^(?:transcript|transcript-segment|timestamp|speaker-\d+)\z",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+
+    /// <summary>Whether a class token is part of the markup <see cref="BuildTranscript"/> emits. Maps to <c>isTranscriptClass</c>.</summary>
+    public static bool IsTranscriptClass(string token) =>
+        Array.IndexOf(TranscriptSites, token) >= 0 || s_transcriptClassToken.IsMatch(token);
+
     /// <summary>Formats seconds as a human-readable timestamp (M:SS or H:MM:SS). Maps to <c>formatTimestamp</c>.</summary>
     public static string FormatTimestamp(double seconds)
     {
