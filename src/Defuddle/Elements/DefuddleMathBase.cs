@@ -148,8 +148,10 @@ internal static class DefuddleMathBase
     private static readonly Regex s_katexRe = new("katex", RegexOptions.IgnoreCase, s_timeout);
 
     // Combined regex for LaTeX delimiters. Ordered so longer/greedier delimiters match first: $$…$$, \[…\], $…$, \(…\).
-    private static readonly Regex s_latexDelimRe = new(
-        @"\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\s$][^$]*[^\s$]|[^\s$])\$|\\\(([\s\S]+?)\\\)",
+    // The $…$ branch of the combined regex. The lazy branches are scanned by MatchLatexDelimiters so that unclosed
+    // delimiters stay linear.
+    private static readonly Regex s_latexDollarRe = new(
+        @"\G\$([^\s$][^$]*[^\s$]|[^\s$])\$",
         RegexOptions.None,
         s_timeout
     );
@@ -526,18 +528,13 @@ internal static class DefuddleMathBase
             var lastIndex = 0;
             var hasBlockMath = false;
 
-            foreach (Match match in s_latexDelimRe.Matches(text))
+            foreach (var match in MatchLatexDelimiters(text))
             {
-                // Groups: 1=$$…$$, 2=\[…\], 3=$…$, 4=\(…\)
-                var blockGroup = match.Groups[1].Success ? match.Groups[1] : match.Groups[2];
-                var isBlock = blockGroup.Success;
-                var content = isBlock
-                    ? blockGroup.Value
-                    : (match.Groups[3].Success ? match.Groups[3].Value : match.Groups[4].Value);
-                var latex = content.Trim();
+                var isBlock = match.Kind is LatexDelimiter.DoubleDollar or LatexDelimiter.Bracket;
+                var latex = match.Content.Trim();
                 // Backslash delimiters (\[…\], \(…\)) are unambiguous math markers.
                 // Dollar delimiters need the heuristic to avoid matching currency.
-                var isBackslashDelim = match.Groups[2].Success || match.Groups[4].Success;
+                var isBackslashDelim = match.Kind is LatexDelimiter.Bracket or LatexDelimiter.Paren;
                 if (!isBackslashDelim && !ContainsLatexCommand(latex))
                 {
                     continue;
@@ -1140,6 +1137,118 @@ internal static class DefuddleMathBase
             target.AppendChild(source.FirstChild);
         }
     }
+
+    // Finds LaTeX delimiters left to right, with the same results as the upstream LATEX_DELIM_RE: $$…$$, \[…\], $…$,
+    // \(…\). The lazy branches look for their closer with IndexOf and remember when none is left, so a page full of
+    // unclosed delimiters is scanned in linear time instead of once per opener.
+    private static IEnumerable<LatexMatch> MatchLatexDelimiters(string text)
+    {
+        var noDoubleDollar = false;
+        var noBracket = false;
+        var noParen = false;
+        var i = 0;
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (c == '$')
+            {
+                if (!noDoubleDollar && i + 1 < text.Length && text[i + 1] == '$')
+                {
+                    var close =
+                        i + 3 <= text.Length
+                            ? text.IndexOf("$$", i + 3, StringComparison.Ordinal)
+                            : -1;
+                    if (close >= 0)
+                    {
+                        yield return new LatexMatch(
+                            LatexDelimiter.DoubleDollar,
+                            i,
+                            close + 2 - i,
+                            text.Substring(i + 2, close - i - 2)
+                        );
+                        i = close + 2;
+                        continue;
+                    }
+
+                    noDoubleDollar = true;
+                }
+
+                var dollar = s_latexDollarRe.Match(text, i);
+                if (dollar.Success)
+                {
+                    yield return new LatexMatch(
+                        LatexDelimiter.Dollar,
+                        i,
+                        dollar.Length,
+                        dollar.Groups[1].Value
+                    );
+                    i += dollar.Length;
+                    continue;
+                }
+            }
+            else if (c == '\\' && i + 1 < text.Length)
+            {
+                var next = text[i + 1];
+                if (next == '[' && !noBracket)
+                {
+                    var close =
+                        i + 3 <= text.Length
+                            ? text.IndexOf("\\]", i + 3, StringComparison.Ordinal)
+                            : -1;
+                    if (close >= 0)
+                    {
+                        yield return new LatexMatch(
+                            LatexDelimiter.Bracket,
+                            i,
+                            close + 2 - i,
+                            text.Substring(i + 2, close - i - 2)
+                        );
+                        i = close + 2;
+                        continue;
+                    }
+
+                    noBracket = true;
+                }
+                else if (next == '(' && !noParen)
+                {
+                    var close =
+                        i + 3 <= text.Length
+                            ? text.IndexOf("\\)", i + 3, StringComparison.Ordinal)
+                            : -1;
+                    if (close >= 0)
+                    {
+                        yield return new LatexMatch(
+                            LatexDelimiter.Paren,
+                            i,
+                            close + 2 - i,
+                            text.Substring(i + 2, close - i - 2)
+                        );
+                        i = close + 2;
+                        continue;
+                    }
+
+                    noParen = true;
+                }
+            }
+
+            i++;
+        }
+    }
+
+    private enum LatexDelimiter
+    {
+        DoubleDollar,
+        Bracket,
+        Dollar,
+        Paren,
+    }
+
+    private readonly record struct LatexMatch(
+        LatexDelimiter Kind,
+        int Index,
+        int Length,
+        string Content
+    );
 
     private sealed class LatexPart(string? text, string? latex, bool isBlock)
     {

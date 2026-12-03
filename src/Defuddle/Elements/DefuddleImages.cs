@@ -55,12 +55,6 @@ internal static class DefuddleImages
 
     private static readonly Regex s_digitsPattern = new(@"^[0-9]+\z", RegexOptions.None, s_timeout);
 
-    private static readonly Regex s_srcsetEntryPattern = new(
-        @"(.+?)\s+([0-9]+(?:\.[0-9]+)?[wx])",
-        RegexOptions.None,
-        s_timeout
-    );
-
     private static readonly Regex s_leadingComma = new(@"^,\s*", RegexOptions.None, s_timeout);
 
     // Explicit lazy-loading conventions, in precedence order. Other attributes are metadata.
@@ -930,12 +924,10 @@ internal static class DefuddleImages
         string? bestUrl = null;
         double bestSize = -1;
         foreach (
-            Match match in s_srcsetEntryPattern.Matches(
-                DefuddleDom.ThroughLastSrcsetDescriptor(trimmed)
-            )
+            var match in DefuddleDom.SrcsetEntries(DefuddleDom.ThroughLastSrcsetDescriptor(trimmed))
         )
         {
-            var url = match.Groups[1].Value.TrimJs();
+            var url = match.Url.TrimJs();
             if (lastIndex > 0)
             {
                 url = s_leadingComma.Replace(url, string.Empty);
@@ -947,11 +939,8 @@ internal static class DefuddleImages
                 continue;
             }
 
-            var number = match.Value.Substring(
-                match.Value.TrimEnd().LastIndexOfAny([' ', '\t', '\n', '\r']) + 1
-            );
             var size = double.Parse(
-                number.TrimEnd('w', 'x'),
+                match.Descriptor.TrimEnd('w', 'x'),
                 System.Globalization.CultureInfo.InvariantCulture
             );
             if (size > bestSize)

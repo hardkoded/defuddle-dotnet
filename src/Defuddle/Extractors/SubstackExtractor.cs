@@ -32,11 +32,6 @@ internal sealed class SubstackExtractor : BaseExtractor
         RegexOptions.None,
         s_timeout
     );
-    private static readonly Regex s_srcsetEntry = new(
-        @"(.+?)\s+([0-9]+(?:\.[0-9]+)?)w",
-        RegexOptions.None,
-        s_timeout
-    );
     private static readonly Regex s_leadingComma = new(@"^,\s*", RegexOptions.None, s_timeout);
     private static readonly Regex s_widthParam = new(@",w_[0-9]+", RegexOptions.None, s_timeout);
     private static readonly Regex s_cropParam = new(
@@ -344,19 +339,23 @@ internal sealed class SubstackExtractor : BaseExtractor
             double bestWidth = 0;
             var first = true;
             foreach (
-                Match match in s_srcsetEntry.Matches(
-                    DefuddleDom.ThroughLastSrcsetDescriptor(srcset)
+                var match in DefuddleDom.SrcsetEntries(
+                    DefuddleDom.ThroughLastSrcsetDescriptor(srcset),
+                    widthsOnly: true
                 )
             )
             {
-                var url = match.Groups[1].Value.Trim();
+                var url = match.Url.Trim();
                 if (!first)
                 {
                     url = s_leadingComma.Replace(url, "");
                 }
 
                 first = false;
-                var width = double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+                var width = double.Parse(
+                    match.Descriptor.TrimEnd('w'),
+                    CultureInfo.InvariantCulture
+                );
                 if (url.Length > 0 && width > bestWidth)
                 {
                     bestWidth = width;
