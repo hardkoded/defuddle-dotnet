@@ -22,9 +22,16 @@ internal static class DefuddleDom
     /// <summary>Parses an HTML string into a fragment owned by <paramref name="document"/>. Maps to <c>parseHTML</c>.</summary>
     public static IDocumentFragment ParseHtml(IDocument document, string html)
     {
-        var container = document.CreateElement("div");
-        container.InnerHtml = html;
         var fragment = document.CreateDocumentFragment();
+        if (html.Length == 0)
+        {
+            return fragment;
+        }
+
+        // A template parses table rows and cells on their own, which a div drops.
+        var template = (AngleSharp.Html.Dom.IHtmlTemplateElement)document.CreateElement("template");
+        template.InnerHtml = html;
+        var container = template.Content;
         foreach (var child in container.ChildNodes.ToArray())
         {
             fragment.AppendChild(child);

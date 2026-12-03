@@ -42,9 +42,8 @@ internal static class ExtractorRegistry
     /// <summary>Registers all extractors with their URL patterns. Maps to <c>initialize</c>.</summary>
     public static void Initialize()
     {
-        // The site extractors are registered here, in upstream order, as they are ported (see the Web fetch issues of #1832).
-        // An extractor registered earlier takes priority. The BBCode data extractor matches every URL, so it stays last:
-        // register an extractor ported later before it.
+        // The site extractors are registered in upstream order. An extractor registered earlier takes priority. The BBCode
+        // data extractor matches every URL, so it stays last.
 
         // X Article extractor must be registered BEFORE Twitter to take priority.
         // DOM-based CanExtract() determines if page has article content.
@@ -204,6 +203,30 @@ internal static class ExtractorRegistry
         Register(
             new ExtractorMapping
             {
+                Patterns = ["linkedin.com"],
+                Extractor = (document, url, schemaOrgData, options) =>
+                    new LinkedInExtractor(document, url, schemaOrgData, options),
+            }
+        );
+        Register(
+            new ExtractorMapping
+            {
+                Patterns = ["threads.net", "www.threads.com", "threads.com"],
+                Extractor = (document, url, schemaOrgData, options) =>
+                    new ThreadsExtractor(document, url, schemaOrgData, options),
+            }
+        );
+        Register(
+            new ExtractorMapping
+            {
+                Patterns = ["bsky.app"],
+                Extractor = (document, url, schemaOrgData, options) =>
+                    new BlueskyExtractor(document, url, schemaOrgData, options),
+            }
+        );
+        Register(
+            new ExtractorMapping
+            {
                 Patterns =
                 [
                     "medium.com",
@@ -261,33 +284,9 @@ internal static class ExtractorRegistry
         Register(
             new ExtractorMapping
             {
-                Patterns = ["linkedin.com"],
-                Extractor = (document, url, schemaOrgData, options) =>
-                    new LinkedInExtractor(document, url, schemaOrgData, options),
-            }
-        );
-        Register(
-            new ExtractorMapping
-            {
                 Patterns = [new Regex(@"/@[^/]+/\d+", RegexOptions.None, s_timeout)],
                 Extractor = (document, url, schemaOrgData, options) =>
                     new MastodonExtractor(document, url, schemaOrgData, options),
-            }
-        );
-        Register(
-            new ExtractorMapping
-            {
-                Patterns = ["threads.net", "www.threads.com", "threads.com"],
-                Extractor = (document, url, schemaOrgData, options) =>
-                    new ThreadsExtractor(document, url, schemaOrgData, options),
-            }
-        );
-        Register(
-            new ExtractorMapping
-            {
-                Patterns = ["bsky.app"],
-                Extractor = (document, url, schemaOrgData, options) =>
-                    new BlueskyExtractor(document, url, schemaOrgData, options),
             }
         );
         Register(

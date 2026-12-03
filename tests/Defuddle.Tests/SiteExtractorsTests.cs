@@ -164,10 +164,10 @@ public sealed class SiteExtractorsTests
         const string html = """
             <html><body><table><tr><td><table class="fatitem">
             <tr class="athing" id="1"><td class="title"><span class="titleline"><a href="https://example.com/x">Story title</a></span></td></tr>
-            <tr><td class="subtext"><span class="score">10 points</span> by <a class="hnuser">alice</a> <span class="age" title="2024-03-05T10:00:00"><a>1 hour ago</a></span></td></tr>
+            <tr><td class="subtext"><span class="score">10 points</span> by <a class="hnuser" href="user?id=alice">alice</a> <span class="age" title="2024-03-05T10:00:00"><a>1 hour ago</a></span></td></tr>
             <tr><td><div class="toptext">Ask text</div></td></tr></table></td></tr>
-            <tr class="athing comtr" id="2"><td><table><tr><td class="ind"><img width="0"></td><td><span class="comhead"><a class="hnuser">bob</a> <span class="age" title="2024-03-05T11:00:00"></span></span><div class="comment"><span class="commtext">First</span></div></td></tr></table></td></tr>
-            <tr class="athing comtr" id="3"><td><table><tr><td class="ind"><img width="40"></td><td><span class="comhead"><a class="hnuser">carol</a></span><div class="comment"><span class="commtext">Second</span></div></td></tr></table></td></tr>
+            <tr class="athing comtr" id="2"><td><table><tr><td class="ind"><img width="0"></td><td><span class="comhead"><a class="hnuser" href="user?id=bob">bob</a> <span class="age" title="2024-03-05T11:00:00"></span></span><div class="comment"><span class="commtext">First</span></div></td></tr></table></td></tr>
+            <tr class="athing comtr" id="3"><td><table><tr><td class="ind"><img width="40"></td><td><span class="comhead"><a class="hnuser" href="user?id=carol">carol</a></span><div class="comment"><span class="commtext">Second</span></div></td></tr></table></td></tr>
             </table></body></html>
             """;
 
@@ -191,7 +191,7 @@ public sealed class SiteExtractorsTests
         const string html = """
             <html><head><title>New Links | Hacker News</title></head><body><table>
             <tr class="athing" id="10"><td><span class="titleline"><a href="https://a.test">First</a> <span class="sitebit"><span class="sitestr">a.test</span></span></span></td></tr>
-            <tr><td class="subtext"><span class="score">5 points</span> <a class="hnuser">u1</a> <span class="age" title="2024-03-05T10:00:00"></span> <a href="item?id=10">3&nbsp;comments</a></td></tr>
+            <tr><td class="subtext"><span class="score">5 points</span> <a class="hnuser" href="user?id=u1">u1</a> <span class="age" title="2024-03-05T10:00:00"></span> <a href="item?id=10">3&nbsp;comments</a></td></tr>
             <tr class="athing" id="11"><td><span class="titleline"><a href="https://b.test">Second</a></span></td></tr>
             <tr><td class="subtext"><a href="item?id=11">discuss</a></td></tr>
             </table><a class="morelink" href="?p=2">More</a></body></html>
@@ -213,7 +213,7 @@ public sealed class SiteExtractorsTests
     public void HackerNewsExtractsACommentPage()
     {
         const string html = """
-            <html><body><table class="fatitem"><tr class="athing" id="5"><td><span class="comhead"><a class="hnuser">dave</a> <span class="age" title="2024-03-07T10:00:00"></span> | <span class="onstory">on: <a>Some story</a></span></span><div class="comment"><span class="commtext">Hello there</span></div></td></tr></table></body></html>
+            <html><body><table class="fatitem"><tr class="athing" id="5"><td><span class="comhead"><a class="hnuser" href="user?id=dave">dave</a> <span class="age" title="2024-03-07T10:00:00"></span> | <span class="onstory">on: <a>Some story</a></span></span><div class="comment"><span class="commtext">Hello there</span></div></td></tr></table></body></html>
             """;
 
         var result = Run(html, "https://news.ycombinator.com/item?id=5");

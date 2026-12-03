@@ -19,31 +19,31 @@ internal sealed class SubstackExtractor : BaseExtractor
 
     private static readonly Regex s_noteAuthorSuffix = new(
         @"\s*\(@[^)]+\)\s*\z",
-        RegexOptions.ECMAScript,
+        RegexOptions.None,
         s_timeout
     );
     private static readonly Regex s_caseBoundary = new(
         @"([a-z])([A-Z])",
-        RegexOptions.ECMAScript,
+        RegexOptions.None,
         s_timeout
     );
     private static readonly Regex s_bylineDate = new(
-        @"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2}),?\s+(\d{4})\b",
-        RegexOptions.ECMAScript,
+        @"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+([0-9]{1,2}),?\s+([0-9]{4})\b",
+        RegexOptions.None,
         s_timeout
     );
     private static readonly Regex s_srcsetEntry = new(
-        @"(.+?)\s+(\d+(?:\.\d+)?)w",
-        RegexOptions.ECMAScript,
+        @"(.+?)\s+([0-9]+(?:\.[0-9]+)?)w",
+        RegexOptions.None,
         s_timeout
     );
-    private static readonly Regex s_leadingComma = new(
-        @"^,\s*",
-        RegexOptions.ECMAScript,
+    private static readonly Regex s_leadingComma = new(@"^,\s*", RegexOptions.None, s_timeout);
+    private static readonly Regex s_widthParam = new(@",w_[0-9]+", RegexOptions.None, s_timeout);
+    private static readonly Regex s_cropParam = new(
+        @",c_[A-Za-z0-9_]+",
+        RegexOptions.None,
         s_timeout
     );
-    private static readonly Regex s_widthParam = new(@",w_\d+", RegexOptions.ECMAScript, s_timeout);
-    private static readonly Regex s_cropParam = new(@",c_\w+", RegexOptions.ECMAScript, s_timeout);
 
     private static readonly Dictionary<string, string> s_months = new()
     {
@@ -222,8 +222,37 @@ internal sealed class SubstackExtractor : BaseExtractor
         return "";
     }
 
+    private JsonObject? ExtractPreloadsJson()
+    {
+        var script = Document.QuerySelector("script#preloads-json");
+        if (string.IsNullOrEmpty(script?.TextContent))
+        {
+            return null;
+        }
+
+        try
+        {
+            var data = JsonNode.Parse(script!.TextContent) as JsonObject;
+            var post = data?["post"] ?? (data?["feedData"] as JsonObject)?["initialPost"]?["post"];
+            return post is JsonObject found && GetString(found["body_html"]).Length > 0
+                ? found
+                : null;
+        }
+        catch (Exception exception)
+            when (exception is JsonException or InvalidOperationException or ArgumentException)
+        {
+            // ignore parse errors
+            return null;
+        }
+    }
+
     private JsonObject? ExtractPreloadData()
     {
+        if (ExtractPreloadsJson() is { } preloaded)
+        {
+            return preloaded;
+        }
+
         foreach (var script in Document.QuerySelectorAll("script"))
         {
             var text = script.TextContent;

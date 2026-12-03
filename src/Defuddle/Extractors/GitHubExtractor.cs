@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Darío Kondratiuk
 // SPDX-License-Identifier: MIT
 
-using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
@@ -14,10 +13,10 @@ internal sealed class GitHubExtractor : BaseExtractor
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(2);
 
-    private static readonly Regex s_issueUrl = new(@"/issues/\d+", RegexOptions.None, s_timeout);
-    private static readonly Regex s_pullUrl = new(@"/pull/\d+", RegexOptions.None, s_timeout);
+    private static readonly Regex s_issueUrl = new(@"/issues/[0-9]+", RegexOptions.None, s_timeout);
+    private static readonly Regex s_pullUrl = new(@"/pull/[0-9]+", RegexOptions.None, s_timeout);
     private static readonly Regex s_numberUrl = new(
-        @"/(issues|pull)/(\d+)",
+        @"/(issues|pull)/([0-9]+)",
         RegexOptions.None,
         s_timeout
     );
@@ -36,7 +35,7 @@ internal sealed class GitHubExtractor : BaseExtractor
         RegexOptions.None,
         s_timeout
     );
-    private static readonly Regex s_titleNumber = new(@"#(\d+)", RegexOptions.None, s_timeout);
+    private static readonly Regex s_titleNumber = new(@"#([0-9]+)", RegexOptions.None, s_timeout);
     private static readonly Regex s_highlightLang = new(
         @"highlight-source-(\w+)",
         RegexOptions.ECMAScript,
@@ -134,23 +133,9 @@ internal sealed class GitHubExtractor : BaseExtractor
         };
     }
 
-    private static string FormatDate(string timestamp)
-    {
-        // Upstream: new Date(timestamp).toISOString().split('T')[0]
-        if (timestamp.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        return DateTimeOffset.TryParse(
-            timestamp,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal,
-            out var parsed
-        )
-            ? parsed.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : string.Empty;
-    }
+    // new Date(timestamp).toISOString().split('T')[0]. An invalid date throws, as upstream does.
+    private static string FormatDate(string timestamp) =>
+        timestamp.Length == 0 ? string.Empty : DefuddleDom.ToIsoDateString(timestamp);
 
     private static string ExtractAuthor(IElement container, string[] selectors)
     {
@@ -290,7 +275,7 @@ internal sealed class GitHubExtractor : BaseExtractor
 
         var authorEl = prBody?.QuerySelector(".author")
             ?? Document.QuerySelector(".gh-header-meta .author");
-        var author = authorEl?.TextContent?.Trim() ?? string.Empty;
+        var author = authorEl?.TextContent?.TrimJs() ?? string.Empty;
 
         var published = Datetime(prBody?.QuerySelector("relative-time"));
         return (content, author, published);
@@ -311,7 +296,7 @@ internal sealed class GitHubExtractor : BaseExtractor
                 continue;
             }
 
-            var author = comment.QuerySelector(".author")?.TextContent?.Trim() ?? string.Empty;
+            var author = comment.QuerySelector(".author")?.TextContent?.TrimJs() ?? string.Empty;
             var date = FormatDate(Datetime(comment.QuerySelector("relative-time")));
             var bodyEl = comment.QuerySelector(".comment-body.markdown-body");
             if (bodyEl == null)
@@ -399,7 +384,7 @@ internal sealed class GitHubExtractor : BaseExtractor
             wrapper.Replace(newPre);
         }
 
-        return cleanBody.InnerHtml.Trim();
+        return DefuddleDom.SerializeHtml(cleanBody).TrimJs();
     }
 
     private string ExtractNumber()
@@ -442,8 +427,8 @@ internal sealed class GitHubExtractor : BaseExtractor
         }
 
         var tempDiv = Document.CreateElement("div");
-        tempDiv.InnerHtml = content;
-        var text = tempDiv.TextContent?.Trim() ?? string.Empty;
+        tempDiv.AppendChild(DefuddleDom.ParseHtml(Document, content));
+        var text = tempDiv.TextContent?.TrimJs() ?? string.Empty;
         if (text.Length > 140)
         {
             text = text.Substring(0, 140);

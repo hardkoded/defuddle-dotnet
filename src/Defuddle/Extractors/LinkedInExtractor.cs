@@ -15,11 +15,14 @@ internal sealed class LinkedInExtractor : BaseExtractor
     private const string CommentarySelector =
         ".update-components-text.update-components-update-v2__commentary";
 
-    private static readonly Regex s_comment = new(@"<!--.*?-->");
-    private static readonly Regex s_paragraphSplit = new(@"(?:<br\s*/?>\s*){2,}|\n{2,}");
-    private static readonly Regex s_lineBreak = new(@"<br\s*/?>");
-    private static readonly Regex s_dateToken = new(@"^(\d+\w+)");
-    private static readonly Regex s_whitespace = new(@"\s+");
+    private static readonly Regex s_comment = Re(@"<!--[^\n\r\u2028\u2029]*?-->");
+    private static readonly Regex s_paragraphSplit = Re(@"(?:<br\s*/?>\s*){2,}|\n{2,}");
+    private static readonly Regex s_lineBreak = Re(@"<br\s*/?>");
+    private static readonly Regex s_dateToken = Re(@"^([0-9]+[A-Za-z0-9_]+)");
+    private static readonly Regex s_whitespace = Re(@"\s+");
+
+    private static Regex Re(string pattern) =>
+        new(pattern, RegexOptions.None, TimeSpan.FromSeconds(2));
 
     private readonly IElement? _postArticle;
 
@@ -118,7 +121,7 @@ internal sealed class LinkedInExtractor : BaseExtractor
             e.Remove();
         }
 
-        return clone.TextContent.Trim();
+        return clone.TextContent.TrimJs();
     }
 
     private string CleanTextContent(IElement el)
@@ -141,7 +144,7 @@ internal sealed class LinkedInExtractor : BaseExtractor
         foreach (var link in clone.QuerySelectorAll("a").ToList())
         {
             var href = link.GetAttribute("href") ?? string.Empty;
-            var text = link.TextContent.Trim();
+            var text = link.TextContent.TrimJs();
             if (href.Length > 0 && text.Length > 0)
             {
                 var cleanLink = Document.CreateElement("a");
@@ -161,7 +164,7 @@ internal sealed class LinkedInExtractor : BaseExtractor
             DefuddleDom.ReplaceWithChildren(e);
         }
 
-        var html = DefuddleDom.SerializeHtml(clone).Trim();
+        var html = DefuddleDom.SerializeHtml(clone).TrimJs();
 
         // Strip HTML comments
         html = s_comment.Replace(html, string.Empty);
@@ -169,7 +172,7 @@ internal sealed class LinkedInExtractor : BaseExtractor
         // Split on double <br> or double newline for paragraphs
         var paragraphs = s_paragraphSplit
             .Split(html)
-            .Select(p => s_whitespace.Replace(s_lineBreak.Replace(p, " "), " ").Trim())
+            .Select(p => s_whitespace.Replace(s_lineBreak.Replace(p, " "), " ").TrimJs())
             .Where(p => p.Length > 0);
 
         return string.Join("\n", paragraphs.Select(p => $"<p>{p}</p>"));
@@ -197,7 +200,7 @@ internal sealed class LinkedInExtractor : BaseExtractor
         if (subDesc != null)
         {
             var visible = subDesc.QuerySelector("[aria-hidden=\"true\"]");
-            var raw = (visible ?? subDesc).TextContent.Trim();
+            var raw = (visible ?? subDesc).TextContent.TrimJs();
             var match = s_dateToken.Match(raw);
             date = match.Success ? match.Groups[1].Value : string.Empty;
         }
@@ -314,7 +317,7 @@ internal sealed class LinkedInExtractor : BaseExtractor
     {
         var author = comment
             .QuerySelector(".comments-comment-meta__description-title")
-            ?.TextContent.Trim()
+            ?.TextContent.TrimJs()
             ?? string.Empty;
         if (author.Length == 0)
         {
@@ -326,7 +329,7 @@ internal sealed class LinkedInExtractor : BaseExtractor
         );
         var content = textEl != null ? CleanTextContent(textEl) : string.Empty;
 
-        var date = comment.QuerySelector("time.comments-comment-meta__data")?.TextContent.Trim()
+        var date = comment.QuerySelector("time.comments-comment-meta__data")?.TextContent.TrimJs()
             ?? string.Empty;
 
         var profileLink = comment.QuerySelector("a.comments-comment-meta__description-container");
@@ -341,7 +344,7 @@ internal sealed class LinkedInExtractor : BaseExtractor
 
         var reactions = comment
             .QuerySelector(".comments-comment-social-bar__reactions-count--cr span.v-align-middle")
-            ?.TextContent.Trim()
+            ?.TextContent.TrimJs()
             ?? string.Empty;
 
         return new CommentData

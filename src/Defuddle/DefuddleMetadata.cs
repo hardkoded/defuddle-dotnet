@@ -123,9 +123,9 @@ internal static class MetadataExtractor
             && !string.IsNullOrEmpty(uri.Host)
         )
         {
-            domain = uri.Host.StartsWith("www.", StringComparison.Ordinal)
-                ? uri.Host.Substring(4)
-                : uri.Host;
+            domain = uri.IdnHost.StartsWith("www.", StringComparison.Ordinal)
+                ? uri.IdnHost.Substring(4)
+                : uri.IdnHost;
         }
 
         var siteName = GetSiteName(schemaOrgData, metaTags);
@@ -234,11 +234,7 @@ internal static class MetadataExtractor
 
     private static readonly Regex s_whitespace = new("\\s+", RegexOptions.None, s_timeout);
 
-    private static readonly Regex s_commaName = new(
-        "^(.*),\\s(.*)\\z",
-        RegexOptions.Singleline,
-        s_timeout
-    );
+    private static readonly Regex s_commaName = new("(.*),\\s(.*)", RegexOptions.None, s_timeout);
 
     private static readonly Regex s_byline = new(
         "^By\\s+([A-Z].+)\\z",

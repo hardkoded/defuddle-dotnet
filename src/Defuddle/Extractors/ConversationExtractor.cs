@@ -63,7 +63,19 @@ internal abstract class ConversationExtractor(
     );
 
     private static readonly Regex s_dataAttributeKey = new(
-        @"^[a-z][a-z0-9-]*\z",
+        @"^[a-zA-Z][a-zA-Z0-9-]*\z",
+        RegexOptions.CultureInvariant,
+        s_regexTimeout
+    );
+
+    private static readonly Regex s_scheme = new(
+        @"^[a-zA-Z][a-zA-Z0-9+.-]*:",
+        RegexOptions.CultureInvariant,
+        s_regexTimeout
+    );
+
+    private static readonly Regex s_specialScheme = new(
+        @"^(?:https?|wss?|ftp|file):",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         s_regexTimeout
     );
@@ -121,7 +133,36 @@ internal abstract class ConversationExtractor(
     private static IDocument CreateTemporaryDocument() =>
         new HtmlParser().ParseDocument("<!doctype html><html><body></body></html>");
 
-    private static string CreateContentHtml(
+    /// <summary>
+    /// The hostname of a URL as <c>new URL(url).hostname</c> gives it. <c>false</c> where the constructor throws: without a scheme
+    /// <see cref="Uri"/> would still read a rooted path as a file URL on Unix.
+    /// </summary>
+    protected static bool TryGetHostname(string url, out string hostname)
+    {
+        hostname = string.Empty;
+        var trimmed = url.Trim();
+        if (!s_scheme.IsMatch(trimmed) || !Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed))
+        {
+            return false;
+        }
+
+        // An opaque URL such as mailto: has no hostname, although Uri reads one from the address.
+        if (
+            !s_specialScheme.IsMatch(trimmed)
+            && !trimmed
+                .Substring(parsed.Scheme.Length + 1)
+                .StartsWith("//", StringComparison.Ordinal)
+        )
+        {
+            return true;
+        }
+
+        // The URL standard keeps the brackets of an IPv6 address.
+        hostname = parsed.HostNameType == UriHostNameType.IPv6 ? parsed.Host : parsed.IdnHost;
+        return true;
+    }
+
+    protected static string CreateContentHtml(
         IReadOnlyList<ConversationMessage> messages,
         IReadOnlyList<ConversationFootnote> footnotes
     )

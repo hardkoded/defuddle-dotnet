@@ -19,10 +19,14 @@ internal sealed class LwnExtractor(
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(2);
 
-    private static readonly Regex s_author = new(@"by\s+(\w+)", RegexOptions.IgnoreCase, s_timeout);
+    private static readonly Regex s_author = new(
+        @"by\s+([A-Za-z0-9_]+)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        s_timeout
+    );
 
     private static readonly Regex s_posted = new(
-        @"Posted\s+(\w+\s+\d+,\s+\d{4})",
+        @"Posted\s+([A-Za-z0-9_]+\s+[0-9]+,\s+[0-9]{4})",
         RegexOptions.None,
         s_timeout
     );
@@ -41,7 +45,7 @@ internal sealed class LwnExtractor(
                 : string.Empty;
 
         var contentHtml = DefuddleComments.BuildContentHtml("lwn", articleContent, comments);
-        var byline = Document.QuerySelector(".Byline")?.TextContent.Trim() ?? string.Empty;
+        var byline = Document.QuerySelector(".Byline")?.TextContent.TrimJs() ?? string.Empty;
         var authorMatch = s_author.Match(byline);
 
         return new ExtractorResult
@@ -51,7 +55,7 @@ internal sealed class LwnExtractor(
             ExtractedContent = [],
             Variables = new Dictionary<string, string>
             {
-                ["title"] = Document.QuerySelector(".PageHeadline h1")?.TextContent.Trim()
+                ["title"] = Document.QuerySelector(".PageHeadline h1")?.TextContent.TrimJs()
                     ?? string.Empty,
                 ["author"] = authorMatch.Success ? authorMatch.Groups[1].Value : string.Empty,
                 ["site"] = "LWN.net",
@@ -155,19 +159,19 @@ internal sealed class LwnExtractor(
             return null;
         }
 
-        var author = poster.QuerySelector("b")?.TextContent.Trim() ?? string.Empty;
+        var author = poster.QuerySelector("b")?.TextContent.TrimJs() ?? string.Empty;
         var articlePath = poster.QuerySelector("a[href^=\"/Articles/\"]")?.GetAttribute("href")
             ?? string.Empty;
         var url = articlePath.Length > 0 ? $"https://lwn.net{articlePath}" : string.Empty;
         var date = ParseDate(poster.TextContent);
-        var title = box.QuerySelector(":scope > summary h3.CommentTitle")?.TextContent.Trim()
+        var title = box.QuerySelector(":scope > summary h3.CommentTitle")?.TextContent.TrimJs()
             ?? string.Empty;
 
         // Only include title if it differs from the parent comment's title
         var parentBox = box.ParentElement?.Closest("details.CommentBox");
         var parentTitle = parentBox
             ?.QuerySelector(":scope > summary h3.CommentTitle")
-            ?.TextContent.Trim()
+            ?.TextContent.TrimJs()
             ?? string.Empty;
         var uniqueTitle = title.Length > 0 && title != parentTitle ? title : string.Empty;
 
@@ -229,7 +233,7 @@ internal sealed class LwnExtractor(
                         continue;
                     }
 
-                    if (tag == "P" && el.TextContent.Trim().Length == 0)
+                    if (tag == "P" && el.TextContent.TrimJs().Length == 0)
                     {
                         continue;
                     }
@@ -238,7 +242,7 @@ internal sealed class LwnExtractor(
                 tempContainer.AppendChild(child.Clone(true));
             }
 
-            var text = tempContainer.InnerHtml.Trim();
+            var text = tempContainer.InnerHtml.TrimJs();
             if (text.Length > 0)
             {
                 content += text;

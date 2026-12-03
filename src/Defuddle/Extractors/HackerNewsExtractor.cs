@@ -25,6 +25,9 @@ internal sealed class HackerNewsExtractor : BaseExtractor
         s_timeout
     );
 
+    // The user link. Upstream no longer relies on the hnuser class.
+    private const string AuthorSelector = "a[href^=\"user?id\"]";
+
     private static readonly Regex s_postId = new(@"id=(\d+)", RegexOptions.None, s_timeout);
 
     private readonly IElement? _mainPost;
@@ -100,7 +103,7 @@ internal sealed class HackerNewsExtractor : BaseExtractor
         && _mainPost.QuerySelector(".titleline") == null;
 
     // Use the tr.athing row which contains both the comment metadata (.comhead) and the comment text (.commtext). The
-    // .comment div alone doesn't include the author (.hnuser) or timestamp (.age) which are in the sibling .comhead.
+    // .comment div alone doesn't include the author (a[href^="user?id"]) or timestamp (.age) which are in the sibling .comhead.
     private IElement? FindMainComment() => _mainPost?.QuerySelector("tr.athing");
 
     private (string Url, string Text)? GetMoreLink()
@@ -171,7 +174,7 @@ internal sealed class HackerNewsExtractor : BaseExtractor
             // The subtext row is the next sibling tr
             var subRow = row.NextElementSibling;
             var score = subRow?.QuerySelector(".score")?.TextContent.Trim() ?? string.Empty;
-            var author = subRow?.QuerySelector(".hnuser")?.TextContent.Trim() ?? string.Empty;
+            var author = subRow?.QuerySelector(AuthorSelector)?.TextContent.Trim() ?? string.Empty;
             var timestamp = subRow?.QuerySelector(".age")?.GetAttribute("title") ?? string.Empty;
             var date = timestamp.Split('T')[0];
 
@@ -257,7 +260,7 @@ internal sealed class HackerNewsExtractor : BaseExtractor
         // If this is a comment page, use the comment as the main content
         if (_isCommentPage && _mainComment != null)
         {
-            var author = _mainComment.QuerySelector(".hnuser")?.TextContent ?? "[deleted]";
+            var author = _mainComment.QuerySelector(AuthorSelector)?.TextContent ?? "[deleted]";
             var commtext = _mainComment.QuerySelector(".commtext");
             var commentText = commtext?.InnerHtml ?? string.Empty;
             var timestamp = _mainComment.QuerySelector(".age")?.GetAttribute("title")
@@ -314,7 +317,7 @@ internal sealed class HackerNewsExtractor : BaseExtractor
             var depth = ParseInt(indent) / 40;
 
             var commentText = comment.QuerySelector(".commtext");
-            var author = comment.QuerySelector(".hnuser")?.TextContent ?? "[deleted]";
+            var author = comment.QuerySelector(AuthorSelector)?.TextContent ?? "[deleted]";
             var points = comment.QuerySelector(".score")?.TextContent.Trim() ?? string.Empty;
             if (commentText == null)
             {
@@ -364,7 +367,7 @@ internal sealed class HackerNewsExtractor : BaseExtractor
     {
         if (_isCommentPage && _mainComment != null)
         {
-            var author = _mainComment.QuerySelector(".hnuser")?.TextContent ?? "[deleted]";
+            var author = _mainComment.QuerySelector(AuthorSelector)?.TextContent ?? "[deleted]";
             var commentText = _mainComment.QuerySelector(".commtext")?.TextContent ?? string.Empty;
 
             // Use first 50 characters of comment as title
@@ -379,7 +382,7 @@ internal sealed class HackerNewsExtractor : BaseExtractor
     }
 
     private string GetPostAuthor() =>
-        _mainPost?.QuerySelector(".hnuser")?.TextContent.Trim() ?? string.Empty;
+        _mainPost?.QuerySelector(AuthorSelector)?.TextContent.Trim() ?? string.Empty;
 
     private string CreateDescription()
     {

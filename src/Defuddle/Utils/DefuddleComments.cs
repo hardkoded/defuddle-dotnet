@@ -78,7 +78,9 @@ internal static class DefuddleComments
     /// decide what survives. Maps to <c>isExtractorClass</c>.
     /// </summary>
     public static bool IsExtractorClass(string token) =>
-        s_siteTokenSet.Contains(token) || s_extractorClassToken.IsMatch(token);
+        s_siteTokenSet.Contains(token)
+        || s_extractorClassToken.IsMatch(token)
+        || DefuddleTranscript.IsTranscriptClass(token);
 
     /// <summary>
     /// Builds the full content HTML for a post with an optional comments section. Maps to <c>buildContentHtml</c>.
@@ -90,10 +92,10 @@ internal static class DefuddleComments
     {
         var commentsHtml = string.IsNullOrEmpty(comments)
             ? string.Empty
-            : $"\n\t\t\t<hr>\n\t\t\t<div class=\"{site} comments\">\n\t\t\t\t<h2>Comments</h2>\n\t\t\t\t{comments}\n\t\t\t</div>\n\t\t";
+            : $"\n\t\t\t\t<hr>\n\t\t\t\t<div class=\"{site} comments\">\n\t\t\t\t\t<h2>Comments</h2>\n\t\t\t\t\t{comments}\n\t\t\t\t</div>\n\t\t\t";
 
         return (
-            $"<article data-defuddle>\n\t\t\t<div class=\"{site} post\">\n\t\t\t\t<div class=\"post-content\">\n\t\t\t\t\t{postContent}\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t{commentsHtml}</article>"
+            $"<article data-defuddle>\n\t\t\t<div class=\"{site} post\">\n\t\t\t\t<div class=\"post-content\">\n\t\t\t\t\t{postContent}\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t{commentsHtml}\n\t\t</article>"
         );
     }
 

@@ -12,12 +12,15 @@ namespace Defuddle;
 /// <summary>Extracts a Bluesky post, its thread and its replies. Maps to <c>BlueskyExtractor</c> in <c>defuddle/src/extractors/bluesky.ts</c>.</summary>
 internal sealed class BlueskyExtractor : BaseExtractor
 {
-    private static readonly Regex s_handleFromTestId = new(@"^postThreadItem-by-(.+)$");
-    private static readonly Regex s_avatarLabel = new(@"^(.+)'s avatar$");
-    private static readonly Regex s_bidiMarkers = new("[‎‏​]");
-    private static readonly Regex s_horizontalWhitespace = new(@"[^\S\n]+");
-    private static readonly Regex s_newlines = new(@"\n+");
-    private static readonly Regex s_whitespace = new(@"\s+");
+    private static readonly Regex s_handleFromTestId = Re(@"^postThreadItem-by-(.+)\z");
+    private static readonly Regex s_avatarLabel = Re(@"^(.+)'s avatar\z");
+    private static readonly Regex s_bidiMarkers = Re("[\u200E\u200F\u200B]");
+    private static readonly Regex s_horizontalWhitespace = Re(@"[^\S\n]+");
+    private static readonly Regex s_newlines = Re(@"\n+");
+    private static readonly Regex s_whitespace = Re(@"\s+");
+
+    private static Regex Re(string pattern) =>
+        new(pattern, RegexOptions.None, TimeSpan.FromSeconds(2));
 
     private readonly IElement? _threadScreen;
     private readonly List<IElement> _postItems = [];
@@ -193,7 +196,7 @@ internal sealed class BlueskyExtractor : BaseExtractor
         // Reply posts: first link to profile with text content
         foreach (var link in item.QuerySelectorAll("a[href^=\"/profile/\"]"))
         {
-            var text = link.TextContent.Trim();
+            var text = link.TextContent.TrimJs();
             if (
                 text.Length > 0
                 && !text.StartsWith("@", StringComparison.Ordinal)
@@ -316,7 +319,7 @@ internal sealed class BlueskyExtractor : BaseExtractor
         // Clean up mention links: convert DID-based hrefs to readable URLs
         foreach (var link in clone.QuerySelectorAll("a[href*=\"/profile/\"]").ToList())
         {
-            var text = link.TextContent.Trim();
+            var text = link.TextContent.TrimJs();
             var href = link.GetAttribute("href") ?? string.Empty;
 
             if (text.StartsWith("@", StringComparison.Ordinal))
@@ -338,7 +341,7 @@ internal sealed class BlueskyExtractor : BaseExtractor
         {
             // Strip obfuscated classes but keep href and text
             var href = link.GetAttribute("href") ?? string.Empty;
-            var text = link.TextContent.Trim();
+            var text = link.TextContent.TrimJs();
             var cleanLink = Document.CreateElement("a");
             cleanLink.SetAttribute("href", href);
             cleanLink.TextContent = text;
@@ -358,17 +361,17 @@ internal sealed class BlueskyExtractor : BaseExtractor
             html = clone.TextContent;
         }
 
-        html = s_bidiMarkers.Replace(html.Trim(), string.Empty);
+        html = s_bidiMarkers.Replace(html.TrimJs(), string.Empty);
 
         // Collapse whitespace but preserve newlines for paragraph splitting
-        html = s_horizontalWhitespace.Replace(html, " ").Trim();
+        html = s_horizontalWhitespace.Replace(html, " ").TrimJs();
         if (html.Length == 0)
         {
             return string.Empty;
         }
 
         // Split on newlines for paragraphs
-        var paragraphs = s_newlines.Split(html).Select(p => p.Trim()).Where(p => p.Length > 0);
+        var paragraphs = s_newlines.Split(html).Select(p => p.TrimJs()).Where(p => p.Length > 0);
 
         return string.Join("\n", paragraphs.Select(p => $"<p>{p}</p>"));
     }
@@ -470,7 +473,7 @@ internal sealed class BlueskyExtractor : BaseExtractor
             return string.Empty;
         }
 
-        var text = s_bidiMarkers.Replace(textDiv.TextContent, string.Empty).Trim();
+        var text = s_bidiMarkers.Replace(textDiv.TextContent, string.Empty).TrimJs();
         return s_whitespace.Replace(text.Length > 140 ? text.Substring(0, 140) : text, " ");
     }
 }

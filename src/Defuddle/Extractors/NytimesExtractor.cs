@@ -18,7 +18,7 @@ internal sealed class NytimesExtractor : BaseExtractor
 
     private static readonly Regex s_preloadedData = new(
         @"window\.__preloadedData\s*=\s*({[\s\S]+})\s*;?\s*\z",
-        RegexOptions.ECMAScript,
+        RegexOptions.None,
         s_timeout
     );
     private static readonly Regex s_undefined = new(

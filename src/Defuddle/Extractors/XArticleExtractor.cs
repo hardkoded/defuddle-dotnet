@@ -27,12 +27,16 @@ internal sealed class XArticleExtractor : BaseExtractor
     private const string CodeBlock = "[data-testid=\"markdown-code-block\"]";
 
     private static readonly Regex s_authorFromUrl = new(
-        @"/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})/(article|status)/\d+"
+        @"/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})/(article|status)/[0-9]+"
     );
-    private static readonly Regex s_authorFromOgTitle = new(@"^(?:\(\d+\)\s+)?(.+?)\s+on\s+X\s*:");
-    private static readonly Regex s_articleId = new(@"article/(\d+)");
+    private static readonly Regex s_authorFromOgTitle = new(
+        @"^(?:\([0-9]+\)\s+)?([^\n\r\u2028\u2029]+?)\s+on\s+X\s*:"
+    );
+    private static readonly Regex s_articleId = new(@"article/([0-9]+)");
     private static readonly Regex s_languageClass = new(@"language-([A-Za-z0-9_]+)");
-    private static readonly Regex s_whitespace = new(@"\s+");
+
+    // The characters of the JavaScript \s class.
+    private static readonly Regex s_whitespace = new(@"[\s\uFEFF-[\u0085]]+");
     private static readonly Regex s_nameParam = new(@"&name=[A-Za-z0-9_]+");
 
     private readonly IElement? _articleContainer;
@@ -74,7 +78,7 @@ internal sealed class XArticleExtractor : BaseExtractor
 
     private string ExtractTitle()
     {
-        var text = Document.QuerySelector(Title)?.TextContent.Trim();
+        var text = Document.QuerySelector(Title)?.TextContent.TrimJs();
         return string.IsNullOrEmpty(text) ? "Untitled X Article" : text!;
     }
 
@@ -115,7 +119,7 @@ internal sealed class XArticleExtractor : BaseExtractor
 
         // Match patterns like "(4) Heinrich on X: ..." or "Heinrich on X: ..."
         var match = s_authorFromOgTitle.Match(ogTitle);
-        return match.Success ? match.Groups[1].Value.Trim() : "Unknown";
+        return match.Success ? match.Groups[1].Value.TrimJs() : "Unknown";
     }
 
     private string GetArticleId()
@@ -153,7 +157,9 @@ internal sealed class XArticleExtractor : BaseExtractor
             return string.Empty;
         }
 
-        var alt = s_whitespace.Replace(headerPhoto.GetAttribute("alt") ?? string.Empty, " ").Trim();
+        var alt = s_whitespace
+            .Replace(headerPhoto.GetAttribute("alt") ?? string.Empty, " ")
+            .TrimJs();
         if (alt.Length == 0)
         {
             alt = "Image";
@@ -189,11 +195,11 @@ internal sealed class XArticleExtractor : BaseExtractor
 
             // extract author info
             var authorLinks = tweet.QuerySelector(UserName)?.QuerySelectorAll("a").ToList();
-            var fullName = authorLinks?.ElementAtOrDefault(0)?.TextContent.Trim() ?? string.Empty;
-            var handle = authorLinks?.ElementAtOrDefault(1)?.TextContent.Trim() ?? string.Empty;
+            var fullName = authorLinks?.ElementAtOrDefault(0)?.TextContent.TrimJs() ?? string.Empty;
+            var handle = authorLinks?.ElementAtOrDefault(1)?.TextContent.TrimJs() ?? string.Empty;
 
             // extract tweet text
-            var tweetText = tweet.QuerySelector(TweetText)?.TextContent.Trim() ?? string.Empty;
+            var tweetText = tweet.QuerySelector(TweetText)?.TextContent.TrimJs() ?? string.Empty;
 
             // build clean blockquote content
             if (fullName.Length > 0 || handle.Length > 0)
@@ -235,7 +241,7 @@ internal sealed class XArticleExtractor : BaseExtractor
             else
             {
                 // fallback: look for language label in the block header
-                language = block.QuerySelector("span")?.TextContent.Trim() ?? string.Empty;
+                language = block.QuerySelector("span")?.TextContent.TrimJs() ?? string.Empty;
             }
 
             // create clean pre/code structure
@@ -260,7 +266,7 @@ internal sealed class XArticleExtractor : BaseExtractor
         // X articles use h2/h3 elements but content may be nested in spans/divs
         foreach (var header in container.QuerySelectorAll("h1, h2, h3, h4, h5, h6").ToList())
         {
-            var text = header.TextContent.Trim();
+            var text = header.TextContent.TrimJs();
             if (text.Length == 0)
             {
                 continue;
@@ -283,7 +289,7 @@ internal sealed class XArticleExtractor : BaseExtractor
             }
 
             var src = img.GetAttribute("src") ?? string.Empty;
-            var alt = s_whitespace.Replace(img.GetAttribute("alt") ?? string.Empty, " ").Trim();
+            var alt = s_whitespace.Replace(img.GetAttribute("alt") ?? string.Empty, " ").TrimJs();
             if (alt.Length == 0)
             {
                 alt = "Image";
@@ -429,7 +435,7 @@ internal sealed class XArticleExtractor : BaseExtractor
 
     private string CreateDescription()
     {
-        var text = _articleContainer?.TextContent.Trim() ?? string.Empty;
+        var text = _articleContainer?.TextContent.TrimJs() ?? string.Empty;
         return (text.Length > 140 ? text.Substring(0, 140) : text)
             + (text.Length > 140 ? "..." : string.Empty);
     }
