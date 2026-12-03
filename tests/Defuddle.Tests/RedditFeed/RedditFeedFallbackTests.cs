@@ -83,7 +83,7 @@ public sealed class RedditFeedFallbackTests
         );
 
     [Fact]
-    public async Task Falls_back_to_the_feed_when_old_reddit_com_serves_a_login_wall()
+    public async Task FallsBackToTheFeedWhenOldRedditComServesALoginWall()
     {
         var fetch = RedditFetch(
             "aaa001",
@@ -105,7 +105,7 @@ public sealed class RedditFeedFallbackTests
     }
 
     [Fact]
-    public async Task IncludeReplies_false_drops_feed_comments()
+    public async Task IncludeRepliesFalseDropsFeedComments()
     {
         var fetch = RedditFetch("aaa002", [], ("c1", "commenter_one", "MARKER_COMMENT"));
 
@@ -116,7 +116,7 @@ public sealed class RedditFeedFallbackTests
     }
 
     [Fact]
-    public async Task Prefers_old_reddit_com_when_it_returns_real_content()
+    public async Task PrefersOldRedditComWhenItReturnsRealContent()
     {
         // An authenticated options.fetch still reaches the post, which carries scores and nesting the feed lacks.
         var calls = 0;
@@ -146,7 +146,7 @@ public sealed class RedditFeedFallbackTests
     }
 
     [Fact]
-    public async Task A_caller_supplied_fetch_bypasses_the_shared_cache()
+    public async Task ACallerSuppliedFetchBypassesTheSharedCache()
     {
         // The cache is keyed by URL alone, so reusing it across callers would let an authenticated response and an
         // anonymous one be served to each other.
@@ -160,7 +160,7 @@ public sealed class RedditFeedFallbackTests
     }
 
     [Fact]
-    public async Task Always_sends_a_non_empty_User_Agent()
+    public async Task AlwaysSendsANonEmptyUserAgent()
     {
         // Reddit 403s requests with no User-Agent.
         var calls = new List<(string Url, DownloadRequest Request)>();
@@ -174,7 +174,7 @@ public sealed class RedditFeedFallbackTests
     }
 
     [Fact]
-    public async Task Asks_the_feed_URL_for_a_feed()
+    public async Task AsksTheFeedURLForAFeed()
     {
         var calls = new List<(string Url, DownloadRequest Request)>();
         var fetch = RedditFetch("aaa007", calls);
@@ -185,7 +185,7 @@ public sealed class RedditFeedFallbackTests
     }
 
     [Fact]
-    public async Task Surfaces_the_feed_status_when_Reddit_blocks_the_request()
+    public async Task SurfacesTheFeedStatusWhenRedditBlocksTheRequest()
     {
         DownloadFetch fetch = (url, request) =>
             Task.FromResult(

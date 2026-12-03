@@ -13,7 +13,7 @@ namespace Defuddle.Tests.ExtractorXss;
 public sealed class ConversationExtractorMarkupEscapingTests
 {
     [Fact]
-    public void An_author_name_cannot_close_the_class_attribute()
+    public void AnAuthorNameCannotCloseTheClassAttribute()
     {
         var html = Build(Message("You\" onclick=\"alert(1)"));
         AssertNoExecutableAttributes(html);
@@ -21,7 +21,7 @@ public sealed class ConversationExtractorMarkupEscapingTests
     }
 
     [Fact]
-    public void A_metadata_value_cannot_close_its_data_attribute()
+    public void AMetadataValueCannotCloseItsDataAttribute()
     {
         var html = Build(Message(role: "user\" onmouseover=\"alert(1)"));
         AssertNoExecutableAttributes(html);
@@ -29,14 +29,14 @@ public sealed class ConversationExtractorMarkupEscapingTests
     }
 
     [Fact]
-    public void A_timestamp_cannot_inject_markup()
+    public void ATimestampCannotInjectMarkup()
     {
         var html = Build(Message(timestamp: "<img src=x onerror=alert(1)>"));
         AssertNoExecutableAttributes(html);
     }
 
     [Fact]
-    public void A_footnote_url_cannot_close_the_href_attribute()
+    public void AFootnoteUrlCannotCloseTheHrefAttribute()
     {
         var html = Build(
             Message(),
@@ -50,7 +50,7 @@ public sealed class ConversationExtractorMarkupEscapingTests
     }
 
     [Fact]
-    public void Message_content_is_still_passed_through_as_HTML()
+    public void MessageContentIsStillPassedThroughAsHTML()
     {
         var html = Build(Message(content: "<p>Real <strong>markup</strong> survives.</p>"));
         Assert.Contains("<p>Real <strong>markup</strong> survives.</p>", html);

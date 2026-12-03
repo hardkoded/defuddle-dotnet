@@ -35,7 +35,7 @@ public sealed class BilibiliExtractorExtractAsyncTests
         };
 
     [Fact]
-    public async Task Does_not_cache_a_failed_transcript_lookup()
+    public async Task DoesNotCacheAFailedTranscriptLookup()
     {
         var hasTracks = false;
         var fetch = Fetch(() => hasTracks, []);
@@ -49,7 +49,7 @@ public sealed class BilibiliExtractorExtractAsyncTests
     }
 
     [Fact]
-    public async Task Does_not_send_a_User_Agent_header()
+    public async Task DoesNotSendAUserAgentHeader()
     {
         var requests = new List<DownloadRequest>();
 

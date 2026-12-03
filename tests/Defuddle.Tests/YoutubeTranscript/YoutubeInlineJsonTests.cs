@@ -10,13 +10,13 @@ namespace Defuddle.Tests.YoutubeTranscript;
 public sealed class YoutubeInlineJsonTests
 {
     [Fact]
-    public void Reads_the_player_response_when_a_string_holds_an_unbalanced_brace() =>
+    public void ReadsThePlayerResponseWhenAStringHoldsAnUnbalancedBrace() =>
         AssertReads(
             """{"videoDetails":{"videoId":"test123","title":"Closing } early","author":"Channel name"}}"""
         );
 
     [Fact]
-    public void Reads_the_player_response_when_a_string_holds_an_escaped_quote_and_a_brace() =>
+    public void ReadsThePlayerResponseWhenAStringHoldsAnEscapedQuoteAndABrace() =>
         AssertReads("""{"videoDetails":{"videoId":"test123","title":"Say \"{\" twice"}}""");
 
     private static void AssertReads(string json)

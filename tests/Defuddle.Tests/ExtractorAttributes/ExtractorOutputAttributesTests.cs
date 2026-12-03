@@ -45,7 +45,7 @@ public sealed class ExtractorOutputAttributesTests
     private static readonly string s_content = Parse(debug: false);
 
     [Fact]
-    public void Strips_page_authored_style_class_id_and_data_attributes()
+    public void StripsPageAuthoredStyleClassIdAndDataAttributes()
     {
         Assert.DoesNotContain("style=", s_content);
         Assert.DoesNotContain("Aptos", s_content);
@@ -56,7 +56,7 @@ public sealed class ExtractorOutputAttributesTests
     }
 
     [Fact]
-    public void Keeps_the_extractor_comment_markup_the_reader_depends_on()
+    public void KeepsTheExtractorCommentMarkupTheReaderDependsOn()
     {
         foreach (
             var name in new[] { "comment", "comment-metadata", "comment-author", "comment-content" }
@@ -71,7 +71,7 @@ public sealed class ExtractorOutputAttributesTests
     }
 
     [Fact]
-    public void Keeps_allowed_attributes_on_message_content()
+    public void KeepsAllowedAttributesOnMessageContent()
     {
         Assert.Contains("dir=\"ltr\"", s_content);
         Assert.Contains("Interesting", s_content);
@@ -81,7 +81,7 @@ public sealed class ExtractorOutputAttributesTests
     // Rich-text composers write a paragraph break as its own <div><br></div>, so a message body arrives as alternating
     // content and spacer divs.
     [Fact]
-    public void Drops_the_empty_spacer_divs_between_paragraphs()
+    public void DropsTheEmptySpacerDivsBetweenParagraphs()
     {
         Assert.DoesNotMatch(@"<div[^>]*>\s*<br\s*/?>\s*</div>", s_content);
         Assert.DoesNotContain("<br>", s_content);
@@ -93,10 +93,8 @@ public sealed class ExtractorOutputAttributesTests
         );
     }
 
-    [Fact(
-        Skip = "StandardizeExtractorOutput in DefuddleStandardize.cs ignores debug, unlike upstream."
-    )]
-    public void Debug_mode_leaves_extractor_output_untouched() =>
+    [Fact]
+    public void DebugModeLeavesExtractorOutputUntouched() =>
         Assert.Contains("class=\"im\"", Parse(debug: true));
 
     private static string Parse(bool debug) =>

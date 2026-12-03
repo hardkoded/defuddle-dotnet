@@ -27,7 +27,7 @@ public sealed class YoutubeVideoDataSelectionTests
     }
 
     [Fact]
-    public void Prefers_the_VideoObject_with_a_description_over_a_comment_derived_one()
+    public void PrefersTheVideoObjectWithADescriptionOverACommentDerivedOne()
     {
         var videoData = CreateExtractor(CommentObject, MainObject).GetVideoData();
 
@@ -39,7 +39,7 @@ public sealed class YoutubeVideoDataSelectionTests
     }
 
     [Fact]
-    public void Falls_back_to_the_comment_derived_VideoObject_when_none_has_a_description()
+    public void FallsBackToTheCommentDerivedVideoObjectWhenNoneHasADescription()
     {
         var videoData = CreateExtractor(CommentObject).GetVideoData();
 

@@ -69,7 +69,7 @@ public sealed class RedditAuthorExtractionTests
         DefuddleParser.ParseHtml(html, new DefuddleOptions { Url = RedditUrl });
 
     [Fact]
-    public void Comments_page_without_loaded_comments_returns_only_the_post_author_title_and_site()
+    public void CommentsPageWithoutLoadedCommentsReturnsOnlyThePostAuthorTitleAndSite()
     {
         var result = Parse(NewRedditNoCommentsHtml);
 
@@ -79,7 +79,7 @@ public sealed class RedditAuthorExtractionTests
     }
 
     [Fact]
-    public void Comments_page_with_loaded_comments_returns_only_the_post_author()
+    public void CommentsPageWithLoadedCommentsReturnsOnlyThePostAuthor()
     {
         var result = Parse(NewRedditWithCommentsHtml);
 

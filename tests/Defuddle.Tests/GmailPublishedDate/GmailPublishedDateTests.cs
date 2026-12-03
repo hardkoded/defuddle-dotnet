@@ -15,12 +15,12 @@ public sealed class GmailPublishedDateTests
     private const string GmailUrl = "https://mail.google.com/mail/u/0/#inbox/thread-f:1";
 
     [Fact]
-    public void Pads_single_digit_months_and_days() =>
+    public void PadsSingleDigitMonthsAndDays() =>
         Assert.Equal("2026-01-05", Published("Jan 5, 2026, 9:00 PM"));
 
     // Non-English Gmail UIs render titles this parser cannot read. An empty value is better than a wrong one.
     [Fact]
-    public void Is_empty_when_the_locale_formatted_title_cannot_be_parsed() =>
+    public void IsEmptyWhenTheLocaleFormattedTitleCannotBeParsed() =>
         Assert.Equal(string.Empty, Published("2026年5月13日 23:02"));
 
     private static string Published(string dateTitle)

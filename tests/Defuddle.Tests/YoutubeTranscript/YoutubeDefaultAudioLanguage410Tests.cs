@@ -56,7 +56,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Uses_default_Japanese_audio_with_reversed_order(bool reverse)
+    public void UsesDefaultJapaneseAudioWithReversedOrder(bool reverse)
     {
         var setup = Create();
         if (reverse)
@@ -69,7 +69,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Uses_English_audio_even_when_its_caption_indices_list_Japanese_first()
+    public void UsesEnglishAudioEvenWhenItsCaptionIndicesListJapaneseFirst()
     {
         var setup = Create();
         setup.Renderer["defaultAudioTrackIndex"] = JsonNode.Parse("1");
@@ -79,9 +79,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Does_not_infer_the_default_audio_from_track_order_without_a_default_index(
-        bool reverse
-    )
+    public void DoesNotInferTheDefaultAudioFromTrackOrderWithoutADefaultIndex(bool reverse)
     {
         var setup = Create();
         setup.Renderer.Remove("defaultAudioTrackIndex");
@@ -94,7 +92,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Uses_a_single_audio_track_without_a_default_index()
+    public void UsesASingleAudioTrackWithoutADefaultIndex()
     {
         var setup = Create();
         setup.Renderer.Remove("defaultAudioTrackIndex");
@@ -103,7 +101,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Keeps_the_first_audio_tracks_explicit_default_caption_without_a_default_index()
+    public void KeepsTheFirstAudioTracksExplicitDefaultCaptionWithoutADefaultIndex()
     {
         var setup = Create();
         setup.Renderer.Remove("defaultAudioTrackIndex");
@@ -112,7 +110,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Prefers_manual_captions_in_the_default_audio_language()
+    public void PrefersManualCaptionsInTheDefaultAudioLanguage()
     {
         var setup = Create();
         setup.CaptionTracks.Add(JsonNode.Parse("""{"languageCode":"ja"}"""));
@@ -120,7 +118,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Matches_regional_audio_languages_before_other_variants()
+    public void MatchesRegionalAudioLanguagesBeforeOtherVariants()
     {
         var setup = Create();
         setup.AudioTracks[0]!["audioTrackId"] = "en-GB.4";
@@ -129,7 +127,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Prefers_a_manual_regional_variant_over_ASR_in_the_exact_audio_language()
+    public void PrefersAManualRegionalVariantOverASRInTheExactAudioLanguage()
     {
         var setup = Create();
         setup.Renderer["captionTracks"] = JsonNode.Parse(
@@ -144,7 +142,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     [Theory]
     [InlineData("audio")]
     [InlineData("renderer")]
-    public void Preserves_explicit_default_caption_selection(string location)
+    public void PreservesExplicitDefaultCaptionSelection(string location)
     {
         var setup = Create();
         var target = location == "audio" ? setup.AudioTracks[0]!.AsObject() : setup.Renderer;
@@ -153,7 +151,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Uses_the_renderer_default_when_the_audio_default_is_invalid()
+    public void UsesTheRendererDefaultWhenTheAudioDefaultIsInvalid()
     {
         var setup = Create();
         setup.AudioTracks[0]!["defaultCaptionTrackIndex"] = JsonNode.Parse("-1");
@@ -162,13 +160,13 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Preserves_the_caller_language_override() =>
+    public void PreservesTheCallerLanguageOverride() =>
         Assert.Equal("en-US", Create("en").PickLanguage());
 
     [Theory]
     [InlineData(null)]
     [InlineData("unknown.4")]
-    public void Orders_ASR_tracks_by_associated_caption_indices_without_a_matching_audio_language(
+    public void OrdersASRTracksByAssociatedCaptionIndicesWithoutAMatchingAudioLanguage(
         string? audioTrackId
     )
     {
@@ -188,7 +186,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Does_not_take_a_translation_from_associated_caption_indices()
+    public void DoesNotTakeATranslationFromAssociatedCaptionIndices()
     {
         var setup = Create();
         setup.Renderer["captionTracks"] = JsonNode.Parse(
@@ -199,7 +197,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Ignores_invalid_caption_indices_and_still_uses_audio_language()
+    public void IgnoresInvalidCaptionIndicesAndStillUsesAudioLanguage()
     {
         var setup = Create();
         setup.AudioTracks[0]!["defaultCaptionTrackIndex"] = JsonNode.Parse("0.5");
@@ -207,7 +205,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     }
 
     [Fact]
-    public void Retains_ASR_fallback_when_audio_metadata_is_absent()
+    public void RetainsASRFallbackWhenAudioMetadataIsAbsent()
     {
         var setup = Create();
         setup.Renderer.Remove("audioTracks");
@@ -217,7 +215,7 @@ public sealed class YoutubeDefaultAudioLanguage410Tests
     [Theory]
     [InlineData("inline")]
     [InlineData("API")]
-    public async Task Extracts_Japanese_transcript_from_the_player_response_fixture(string source)
+    public async Task ExtractsJapaneseTranscriptFromThePlayerResponseFixture(string source)
     {
         var playerResponse = Create().PlayerData.ToJsonString();
         var captionFetches = 0;

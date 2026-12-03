@@ -23,7 +23,7 @@ public sealed class YoutubeTranscriptParsingTests
     [Theory]
     [InlineData("failure")]
     [InlineData("no captions")]
-    public async Task FetchPlayerData_rejects_stale_inline_data_after_API(string apiResult)
+    public async Task FetchPlayerDataRejectsStaleInlineDataAfterAPI(string apiResult)
     {
         var calls = 0;
         DownloadFetch fetch = (_, _) =>
@@ -50,7 +50,7 @@ public sealed class YoutubeTranscriptParsingTests
     )]
     [InlineData("", false)]
     [InlineData("\"videoDetails\":{\"videoId\":\"\"},", false)]
-    public async Task FetchPlayerData_validates_inline_data_after_API_failure(
+    public async Task FetchPlayerDataValidatesInlineDataAfterAPIFailure(
         string identity,
         bool accepted
     )
@@ -84,7 +84,7 @@ public sealed class YoutubeTranscriptParsingTests
     [Theory]
     [InlineData("test123")]
     [InlineData("other456")]
-    public async Task FetchPlayerData_uses_the_requested_ID_after_navigation(string inlineVideoId)
+    public async Task FetchPlayerDataUsesTheRequestedIDAfterNavigation(string inlineVideoId)
     {
         var data = PlayerResponse(
             $"\"videoDetails\":{{\"videoId\":\"{inlineVideoId}\"}},",
