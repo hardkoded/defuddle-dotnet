@@ -557,7 +557,7 @@ internal static class DefuddleStandardize
         bool HasContentAfter(IElement el)
         {
             var nextContent = new StringBuilder();
-            var sibling = el.NextSibling;
+            var sibling = DefuddleDom.NextSibling(el);
 
             // First check direct siblings
             while (sibling != null)
@@ -567,7 +567,7 @@ internal static class DefuddleStandardize
                     nextContent.Append(sibling.TextContent);
                 }
 
-                sibling = sibling.NextSibling;
+                sibling = DefuddleDom.NextSibling(sibling);
             }
 
             // If we found meaningful content at this level, return true
@@ -611,7 +611,7 @@ internal static class DefuddleStandardize
             var node = element.FirstChild;
             while (node != null && IsText(node) && node.TextContent.Trim().Length == 0)
             {
-                node = node.NextSibling;
+                node = DefuddleDom.NextSibling(node);
             }
 
             if (node is IElement first && first.LocalName.ToLowerInvariant() == "hr")
@@ -630,7 +630,7 @@ internal static class DefuddleStandardize
             var node = element.LastChild;
             while (node != null && IsText(node) && node.TextContent.Trim().Length == 0)
             {
-                node = node.PreviousSibling;
+                node = DefuddleDom.PreviousSibling(node);
             }
 
             if (node is IElement last && last.LocalName.ToLowerInvariant() == "hr")
@@ -651,18 +651,18 @@ internal static class DefuddleStandardize
                 continue;
             }
 
-            var node = hr.NextSibling;
+            var node = DefuddleDom.NextSibling(hr);
             while (node != null)
             {
                 if (IsText(node) && node.TextContent.Trim().Length == 0)
                 {
-                    node = node.NextSibling;
+                    node = DefuddleDom.NextSibling(node);
                     continue;
                 }
 
                 if (node is IElement next && next.TagName == "HR")
                 {
-                    var following = next.NextSibling;
+                    var following = DefuddleDom.NextSibling(next);
                     next.Remove();
                     node = following;
                     continue;
@@ -836,7 +836,7 @@ internal static class DefuddleStandardize
                 continue;
             }
 
-            var next = span.NextElementSibling;
+            var next = DefuddleDom.NextElementSibling(span);
             if (next != null && next.TagName == "SMALL")
             {
                 var merged = span.Owner!.CreateTextNode(span.TextContent + next.TextContent);
@@ -854,7 +854,7 @@ internal static class DefuddleStandardize
 
         if (count > 0)
         {
-            element.Normalize();
+            DefuddleDom.Normalize(element);
         }
     }
 
@@ -942,7 +942,7 @@ internal static class DefuddleStandardize
         // Merge adjacent text nodes left behind in one pass
         if (unwrappedCount > 0)
         {
-            element.Normalize();
+            DefuddleDom.Normalize(element);
         }
     }
 
@@ -1359,7 +1359,7 @@ internal static class DefuddleStandardize
         child.TextContent = trimmed;
 
         // Ensure a space exists on the outside
-        var neighbor = leading ? node.PreviousSibling : node.NextSibling;
+        var neighbor = leading ? DefuddleDom.PreviousSibling(node) : DefuddleDom.NextSibling(node);
         var neighborHasSpace =
             neighbor != null
             && IsText(neighbor)
@@ -1373,7 +1373,7 @@ internal static class DefuddleStandardize
             );
         if (!neighborHasSpace)
         {
-            var insertBefore = leading ? node : node.NextSibling;
+            var insertBefore = leading ? node : DefuddleDom.NextSibling(node);
             node.Parent.InsertBefore(doc.CreateTextNode(" "), insertBefore);
         }
 
@@ -1467,7 +1467,7 @@ internal static class DefuddleStandardize
             }
 
             // Combine adjacent text nodes
-            el.Normalize();
+            DefuddleDom.Normalize(el);
 
             // Computed styles are unavailable outside a browser, so no element is a block element here, as with linkedom.
             const bool isBlockElement = false;
@@ -1619,7 +1619,7 @@ internal static class DefuddleStandardize
                 continue;
             }
 
-            var fragment = doc.CreateDocumentFragment();
+            var fragment = table.Owner!.CreateDocumentFragment();
             foreach (var mathEl in mathElements)
             {
                 // Extract LaTeX from alttext or annotation
@@ -1646,7 +1646,7 @@ internal static class DefuddleStandardize
                     cleanMath.TextContent = latex;
                 }
 
-                fragment.AppendChild(cleanMath);
+                DefuddleDom.AppendToFragment(fragment, cleanMath);
             }
 
             if (fragment.ChildNodes.Length > 0)
@@ -1731,13 +1731,10 @@ internal static class DefuddleStandardize
                 continue;
             }
 
-            var fragment = doc.CreateDocumentFragment();
+            var fragment = table.Owner!.CreateDocumentFragment();
             foreach (var cell in directCells)
             {
-                while (cell.FirstChild != null)
-                {
-                    fragment.AppendChild(cell.FirstChild);
-                }
+                DefuddleDom.MoveChildren(cell, fragment);
             }
 
             ReplaceWith(table, fragment);
@@ -2116,14 +2113,11 @@ internal static class DefuddleStandardize
         }
 
         // Replaces the element with its children
-        static void ReplaceWithChildren(IElement el, IDocument doc)
+        static void ReplaceWithChildren(IElement el)
         {
-            var fragment = doc.CreateDocumentFragment();
-            while (el.FirstChild != null)
-            {
-                fragment.AppendChild(el.FirstChild);
-            }
-
+            // A fragment of the element's own document: moving nodes to another document and back visits whole subtrees.
+            var fragment = el.Owner!.CreateDocumentFragment();
+            DefuddleDom.MoveChildren(el, fragment);
             ReplaceWith(el, fragment);
         }
 
@@ -2162,7 +2156,7 @@ internal static class DefuddleStandardize
                     );
                 if (hasOnlyBlockElements)
                 {
-                    ReplaceWithChildren(el, doc);
+                    ReplaceWithChildren(el);
                     return true;
                 }
             }
@@ -2170,7 +2164,7 @@ internal static class DefuddleStandardize
             // Case 3: Wrapper element - merge up aggressively
             if (!HasDirectInlineContent(el))
             {
-                ReplaceWithChildren(el, doc);
+                ReplaceWithChildren(el);
                 return true;
             }
 
@@ -2298,7 +2292,7 @@ internal static class DefuddleStandardize
                 // Unwrap if it only contains paragraphs OR is a non-preserved wrapper element
                 if (onlyParagraphs || (!ShouldPreserveElement(el) && !HasDirectInlineContent(el)))
                 {
-                    ReplaceWithChildren(el, doc);
+                    ReplaceWithChildren(el);
                     modified = true;
                 }
             }
@@ -2659,14 +2653,16 @@ internal static class DefuddleStandardize
     // Walks siblings in one direction, skipping whitespace-only text nodes.
     private static INode? SkipWhitespace(INode node, bool previous)
     {
-        var sibling = previous ? node.PreviousSibling : node.NextSibling;
+        var sibling = previous ? DefuddleDom.PreviousSibling(node) : DefuddleDom.NextSibling(node);
         while (
             sibling != null
             && sibling.NodeType == NodeType.Text
             && string.IsNullOrWhiteSpace(sibling.TextContent)
         )
         {
-            sibling = previous ? sibling.PreviousSibling : sibling.NextSibling;
+            sibling = previous
+                ? DefuddleDom.PreviousSibling(sibling)
+                : DefuddleDom.NextSibling(sibling);
         }
 
         return sibling;

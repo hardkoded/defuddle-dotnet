@@ -72,9 +72,7 @@ internal static class DefuddleSelectors
         // First collect elements matching exact selectors
         if (removeExact)
         {
-            foreach (
-                var element in document.QuerySelectorAll(DefuddleConstants.ExactSelectorsJoined)
-            )
+            foreach (var element in QueryExact(document))
             {
                 if (element.Parent == null)
                 {
@@ -389,6 +387,29 @@ internal static class DefuddleSelectors
         }
 
         return elements.Distinct().ToList();
+    }
+
+    // The elements that match any exact selector, in document order.
+    private static IEnumerable<IElement> QueryExact(IDocument document)
+    {
+        var matches = document.QuerySelectorAll(DefuddleConstants.ExactSelectorsJoined);
+
+        // The sibling selector is evaluated from its left side, which few pages have.
+        var followers = document
+            .QuerySelectorAll(DefuddleConstants.LoadMorePostsSelector)
+            .Select(element => DefuddleDom.NextElementSibling(element))
+            .Where(next =>
+                string.Equals(next?.LocalName, "div", StringComparison.OrdinalIgnoreCase)
+            )
+            .ToList();
+        if (followers.Count == 0)
+        {
+            return matches;
+        }
+
+        var matched = new HashSet<IElement>(matches);
+        matched.UnionWith(followers!);
+        return document.All.Where(matched.Contains).ToList();
     }
 
     // Layout tables (email newsletters, old sites) put clutter in cells too, so only

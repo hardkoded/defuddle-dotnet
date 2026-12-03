@@ -401,7 +401,10 @@ internal static class DefuddleMathBase
         }
 
         // Check if preceded by block element
-        if (el.PreviousElementSibling is { } prevElement && LowerName(prevElement) == "p")
+        if (
+            DefuddleDom.PreviousElementSibling(el) is { } prevElement
+            && LowerName(prevElement) == "p"
+        )
         {
             return true;
         }
@@ -605,7 +608,7 @@ internal static class DefuddleMathBase
             {
                 if (part.Text is not null)
                 {
-                    frag.AppendChild(doc.CreateTextNode(part.Text));
+                    DefuddleDom.AppendToFragment(frag, doc.CreateTextNode(part.Text));
                 }
                 else
                 {
@@ -614,7 +617,7 @@ internal static class DefuddleMathBase
                     mathEl.SetAttribute("display", part.IsBlock ? "block" : "inline");
                     mathEl.SetAttribute("data-latex", part.Latex!);
                     mathEl.TextContent = part.Latex!;
-                    frag.AppendChild(mathEl);
+                    DefuddleDom.AppendToFragment(frag, mathEl);
                 }
             }
 
@@ -1121,7 +1124,7 @@ internal static class DefuddleMathBase
             return;
         }
 
-        for (var child = node.FirstChild; child is not null; child = child.NextSibling)
+        for (var child = node.FirstChild; child is not null; child = DefuddleDom.NextSibling(child))
         {
             Walk(child, textNodes);
         }

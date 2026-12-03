@@ -31,7 +31,19 @@ internal static class DefuddleConstants
 
     public static readonly string BlockElementsSelector;
 
-    /// <summary>Joined selector of the exact selectors, including the hidden-element selectors.</summary>
+    /// <summary>The left side of the exact selector <see cref="LoadMorePostsSiblingSelector"/>.</summary>
+    public const string LoadMorePostsSelector = "[data-testid=\"load-more-posts\"]";
+
+    /// <summary>
+    /// The exact selector with a sibling combinator. It is matched on its own: AngleSharp tests it against every
+    /// <c>div</c> by scanning the children of its parent, which takes quadratic time on a page with many sibling divs.
+    /// </summary>
+    public const string LoadMorePostsSiblingSelector = LoadMorePostsSelector + " + div";
+
+    /// <summary>
+    /// Joined selector of the exact selectors, including the hidden-element selectors, without
+    /// <see cref="LoadMorePostsSiblingSelector"/>.
+    /// </summary>
     public static readonly string ExactSelectorsJoined;
 
     /// <summary>Joined attribute selector of the elements that are tested against the partial selectors.</summary>
@@ -1436,7 +1448,10 @@ internal static class DefuddleConstants
         FootnoteListSelectorsJoined = string.Join(",", FootnoteListSelectors);
         FootnoteInlineReferencesJoined = string.Join(",", FootnoteInlineReferences);
         BlockElementsSelector = string.Join(",", BlockElements);
-        ExactSelectorsJoined = string.Join(",", ExactSelectors) + "," + HiddenExactSelector;
+        ExactSelectorsJoined =
+            string.Join(",", ExactSelectors.Where(s => s != LoadMorePostsSiblingSelector))
+            + ","
+            + HiddenExactSelector;
         TestAttributesSelector = string.Join(
             ",",
             TestAttributes.Select(attribute => "[" + attribute + "]")

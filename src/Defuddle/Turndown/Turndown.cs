@@ -204,7 +204,8 @@ internal sealed class TurndownService
 
     private string Process(INode parent)
     {
-        var output = string.Empty;
+        // A builder, as joining into a new string for every child takes quadratic time.
+        var output = new StringBuilder();
         foreach (var node in parent.ChildNodes.ToArray())
         {
             var replacement = string.Empty;
@@ -219,10 +220,10 @@ internal sealed class TurndownService
                 replacement = ReplacementForNode(node);
             }
 
-            output = Join(output, replacement);
+            Join(output, replacement);
         }
 
-        return output;
+        return output.ToString();
     }
 
     private string ReplacementForNode(INode node)
@@ -317,7 +318,7 @@ internal sealed class TurndownService
 
     private bool IsFlankedByWhitespace(bool left, INode node)
     {
-        var sibling = left ? node.PreviousSibling : node.NextSibling;
+        var sibling = left ? DefuddleDom.PreviousSibling(node) : DefuddleDom.NextSibling(node);
         if (sibling == null)
         {
             return false;
@@ -345,12 +346,18 @@ internal sealed class TurndownService
         value.Length > 0 && (left ? value[value.Length - 1] : value[0]) == ' ';
 
     /// <summary>Joins a replacement to the output with the right number of new lines.</summary>
-    private static string Join(string output, string replacement)
+    private static void Join(StringBuilder output, string replacement)
     {
-        var s1 = output.TrimEnd('\n');
+        var length = output.Length;
+        while (length > 0 && output[length - 1] == '\n')
+        {
+            length--;
+        }
+
         var s2 = replacement.TrimStart('\n');
-        var newlines = Math.Max(output.Length - s1.Length, replacement.Length - s2.Length);
-        return s1 + "\n\n".Substring(0, Math.Min(newlines, 2)) + s2;
+        var newlines = Math.Max(output.Length - length, replacement.Length - s2.Length);
+        output.Length = length;
+        output.Append('\n', Math.Min(newlines, 2)).Append(s2);
     }
 
     // collapse-whitespace by Luc Thevenard (MIT), as bundled in Turndown.
@@ -442,7 +449,7 @@ internal sealed class TurndownService
 
     private static INode? Remove(INode node)
     {
-        var next = node.NextSibling ?? node.Parent;
+        var next = DefuddleDom.NextSibling(node) ?? node.Parent;
         node.Parent?.RemoveChild(node);
         return next;
     }
@@ -451,10 +458,10 @@ internal sealed class TurndownService
     {
         if ((prev != null && prev.Parent == current) || isPre(current))
         {
-            return current.NextSibling ?? current.Parent;
+            return DefuddleDom.NextSibling(current) ?? current.Parent;
         }
 
-        return current.FirstChild ?? current.NextSibling ?? current.Parent;
+        return current.FirstChild ?? DefuddleDom.NextSibling(current) ?? current.Parent;
     }
 }
 

@@ -178,9 +178,9 @@ internal static class DefuddleContentBoundary
         }
 
         for (
-            var sibling = left[left.Count - 1].NextSibling;
+            var sibling = DefuddleDom.NextSibling(left[left.Count - 1]);
             sibling != null;
-            sibling = sibling.NextSibling
+            sibling = DefuddleDom.NextSibling(sibling)
         )
         {
             if (ReferenceEquals(sibling, right[right.Count - 1]))

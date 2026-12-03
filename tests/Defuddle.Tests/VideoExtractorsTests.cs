@@ -292,6 +292,39 @@ public sealed class VideoExtractorsTests
     }
 
     [Fact]
+    public async Task Bilibili_prefers_the_requested_language_and_caches_by_language()
+    {
+        var calls = new List<string>();
+        var bilibili = BilibiliFetch(calls);
+        DownloadFetch fetch = (url, request) =>
+            url.Contains("en.json")
+                ? Task.FromResult(
+                    DownloadResponse.Text("""{"body":[{"from":1,"to":2,"content":"Hello"}]}""")
+                )
+                : bilibili(url, request);
+        Task<ExtractorResult> Extract(string language) =>
+            new BilibiliExtractor(
+                Parse("<html></html>"),
+                "https://www.bilibili.com/video/BV1cache0001?p=1",
+                null,
+                Options(fetch, language)
+            ).ExtractAsync();
+
+        var english = await Extract("en");
+        var again = await Extract("en");
+
+        Assert.Equal("en", english.Variables!["language"]);
+        Assert.Equal("**0:01** · Hello", english.Variables["transcript"]);
+        Assert.Equal(english.Variables["transcript"], again.Variables!["transcript"]);
+        Assert.Single(calls, c => c.Contains("wbi/v2"));
+
+        var chinese = await Extract("zh-CN");
+
+        Assert.Equal("zh-CN", chinese.Variables!["language"]);
+        Assert.Equal(2, calls.Count(c => c.Contains("wbi/v2")));
+    }
+
+    [Fact]
     public async Task Bilibili_ignores_a_subtitle_url_outside_bilibili_hosts()
     {
         var fetch = Fetch(

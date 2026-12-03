@@ -238,13 +238,13 @@ internal static class DefuddleContentPatterns
         while (
             current.ParentElement != null
             && !ReferenceEquals(current.ParentElement, mainContent)
-            && current.PreviousElementSibling == null
+            && DefuddleDom.PreviousElementSibling(current) == null
         )
         {
             current = current.ParentElement;
         }
 
-        var prev = current.PreviousElementSibling;
+        var prev = DefuddleDom.PreviousElementSibling(current);
         if (prev == null)
         {
             return;
@@ -493,7 +493,7 @@ internal static class DefuddleContentPatterns
             }
 
             // Remove an adjacent preceding heading if it's a ToC label
-            var prevEl = target.PreviousElementSibling;
+            var prevEl = DefuddleDom.PreviousElementSibling(target);
             if (prevEl != null && s_headingTagPattern.IsMatch(prevEl.TagName))
             {
                 if (s_tocHeading.IsMatch(Text(prevEl)))
@@ -504,8 +504,8 @@ internal static class DefuddleContentPatterns
             }
 
             // Remove surrounding HR separators that framed the ToC
-            var prevSib = target.PreviousElementSibling;
-            var nextSib = target.NextElementSibling;
+            var prevSib = DefuddleDom.PreviousElementSibling(target);
+            var nextSib = DefuddleDom.NextElementSibling(target);
             Record(debugRemovals, "table of contents", target);
             target.Remove();
             if (prevSib?.TagName == "HR")
@@ -892,7 +892,7 @@ internal static class DefuddleContentPatterns
 
             // Skip lists introduced by a preceding heading or paragraph ending with ":": those are content
             // lists, not standalone metadata
-            var prevSibling = list.PreviousElementSibling;
+            var prevSibling = DefuddleDom.PreviousElementSibling(list);
             if (prevSibling != null)
             {
                 // Direct heading or a wrapper div containing a heading (e.g. GitHub's div.markdown-heading)
@@ -1059,7 +1059,7 @@ internal static class DefuddleContentPatterns
                     continue;
                 }
 
-                var list = heading.NextElementSibling;
+                var list = DefuddleDom.NextElementSibling(heading);
                 if (list == null || (list.TagName != "UL" && list.TagName != "OL"))
                 {
                     continue;
@@ -1077,7 +1077,7 @@ internal static class DefuddleContentPatterns
                 IElement? checkEl = list;
                 while (checkEl != null && !ReferenceEquals(checkEl, mainContent))
                 {
-                    var sibling = checkEl.NextElementSibling;
+                    var sibling = DefuddleDom.NextElementSibling(checkEl);
                     while (sibling != null)
                     {
                         if (Text(sibling).Length > 0)
@@ -1086,7 +1086,7 @@ internal static class DefuddleContentPatterns
                             break;
                         }
 
-                        sibling = sibling.NextElementSibling;
+                        sibling = DefuddleDom.NextElementSibling(sibling);
                     }
 
                     if (trailingContent)
@@ -1161,7 +1161,7 @@ internal static class DefuddleContentPatterns
         var lastChild = mainContent.LastElementChild;
         while (lastChild != null && (lastChild.TagName == "HR" || lastChild.TagName == "BR"))
         {
-            lastChild = lastChild.PreviousElementSibling;
+            lastChild = DefuddleDom.PreviousElementSibling(lastChild);
         }
 
         if (
@@ -1248,7 +1248,7 @@ internal static class DefuddleContentPatterns
                 // Skip the standardized footnotes container (appended at the end by standardizeFootnotes)
                 if (child.Id == "footnotes")
                 {
-                    child = child.PreviousElementSibling;
+                    child = DefuddleDom.PreviousElementSibling(child);
                     continue;
                 }
 
@@ -1274,7 +1274,7 @@ internal static class DefuddleContentPatterns
 
                 trailingWords += words;
                 trailingEls.Add(child);
-                child = child.PreviousElementSibling;
+                child = DefuddleDom.PreviousElementSibling(child);
             }
 
             // Must have a heading in the trailing elements and total < 15% of content. Skip if trailing
@@ -1345,7 +1345,7 @@ internal static class DefuddleContentPatterns
                     && !ReferenceEquals(target.ParentElement, mainContent)
                 )
                 {
-                    if (target.NextElementSibling != null)
+                    if (DefuddleDom.NextElementSibling(target) != null)
                     {
                         break;
                     }
@@ -1361,7 +1361,7 @@ internal static class DefuddleContentPatterns
                     // Walk-up reached a high-level wrapper (targetPos ~ 0). Can't safely truncate from there.
                     // But if the original element is a trailing orphan with no following siblings, remove it
                     // directly.
-                    if (!ReferenceEquals(target, el) && el.NextElementSibling == null)
+                    if (!ReferenceEquals(target, el) && DefuddleDom.NextElementSibling(el) == null)
                     {
                         Record(debugRemovals, "boilerplate text", el);
                         el.Remove();
@@ -1858,7 +1858,7 @@ internal static class DefuddleContentPatterns
     // mid-article rather than trailing it.
     private static bool HasFollowingProse(IElement el, int minWords = 25)
     {
-        var sibling = el.NextElementSibling;
+        var sibling = DefuddleDom.NextElementSibling(el);
         while (sibling != null)
         {
             if (sibling.TagName == "P" && ContentScorer.CountWords(sibling.TextContent) >= minWords)
@@ -1874,7 +1874,7 @@ internal static class DefuddleContentPatterns
                 }
             }
 
-            sibling = sibling.NextElementSibling;
+            sibling = DefuddleDom.NextElementSibling(sibling);
         }
 
         return false;
@@ -1888,7 +1888,7 @@ internal static class DefuddleContentPatterns
         IElement? node = el;
         while (node != null && !ReferenceEquals(node, mainContent))
         {
-            var sibling = node.PreviousElementSibling;
+            var sibling = DefuddleDom.PreviousElementSibling(node);
             while (sibling != null)
             {
                 if (sibling.TagName == "P")
@@ -1903,7 +1903,7 @@ internal static class DefuddleContentPatterns
                     }
                 }
 
-                sibling = sibling.PreviousElementSibling;
+                sibling = DefuddleDom.PreviousElementSibling(sibling);
             }
 
             node = node.ParentElement;
@@ -1980,10 +1980,10 @@ internal static class DefuddleContentPatterns
         List<DebugRemoval>? debugRemovals
     )
     {
-        var sibling = element.NextElementSibling;
+        var sibling = DefuddleDom.NextElementSibling(element);
         while (sibling != null)
         {
-            var next = sibling.NextElementSibling;
+            var next = DefuddleDom.NextElementSibling(sibling);
             if (sibling.Id == "footnotes")
             {
                 sibling = next;
@@ -2034,7 +2034,7 @@ internal static class DefuddleContentPatterns
         while (target.ParentElement != null && !ReferenceEquals(target.ParentElement, mainContent))
         {
             var precedingWords = 0;
-            var sib = target.PreviousElementSibling;
+            var sib = DefuddleDom.PreviousElementSibling(target);
             while (sib != null)
             {
                 precedingWords += ContentScorer.CountWords(sib.TextContent);
@@ -2043,7 +2043,7 @@ internal static class DefuddleContentPatterns
                     break;
                 }
 
-                sib = sib.PreviousElementSibling;
+                sib = DefuddleDom.PreviousElementSibling(sib);
             }
 
             if (precedingWords > 10)
@@ -2064,7 +2064,7 @@ internal static class DefuddleContentPatterns
         List<DebugRemoval>? debugRemovals
     )
     {
-        var prevSib = target.PreviousElementSibling;
+        var prevSib = DefuddleDom.PreviousElementSibling(target);
         if (prevSib == null)
         {
             return;
@@ -2082,7 +2082,7 @@ internal static class DefuddleContentPatterns
 
         // If prevSib is preceded by a heading (or a wrapper containing one), it's the body of a named section,
         // not a CTA block: leave it alone.
-        var beforePrev = prevSib.PreviousElementSibling;
+        var beforePrev = DefuddleDom.PreviousElementSibling(prevSib);
         if (beforePrev != null && IsOrContainsHeading(beforePrev))
         {
             return;

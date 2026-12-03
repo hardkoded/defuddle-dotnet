@@ -221,11 +221,11 @@ public sealed partial class DefuddleParser
             }
 
             // Remove the fallback content after the template up to the <!--/$--> comment marker
-            var next = template.NextSibling;
+            var next = DefuddleDom.NextSibling(template);
             var foundMarker = false;
             while (next != null)
             {
-                var following = next.NextSibling;
+                var following = DefuddleDom.NextSibling(next);
                 var isMarker = next is IComment { Data: "/$" };
                 next.Parent?.RemoveChild(next);
                 if (isMarker)
