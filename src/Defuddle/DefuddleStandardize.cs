@@ -2172,7 +2172,7 @@ internal static class DefuddleStandardize
 
         // Processes a single element. With deferred set, the change to the element's place among its siblings is recorded there
         // and applied later in one pass.
-        bool ProcessElement(IElement el, Dictionary<INode, List<INode>>? deferred = null)
+        bool ProcessElement(IElement el, Dictionary<INode, List<INode>?>? deferred = null)
         {
             void Remove()
             {
@@ -2194,13 +2194,8 @@ internal static class DefuddleStandardize
                     return;
                 }
 
-                var children = el.ChildNodes.ToList();
-                while (el.FirstChild != null)
-                {
-                    el.RemoveChild(el.FirstChild);
-                }
-
-                deferred[el] = children;
+                // The children stay in the element until the rebuild, which takes them from there.
+                deferred[el] = null;
             }
 
             void Replace(INode replacement)
@@ -2320,6 +2315,64 @@ internal static class DefuddleStandardize
             return false;
         }
 
+        // .NET-only, no upstream counterpart. The deferred edits of the parent of an element, when that parent has many children. Null when the element is
+        // edited in place.
+        static Dictionary<INode, List<INode>?>? DeferredFor(
+            IElement el,
+            Dictionary<INode, Dictionary<INode, List<INode>?>> edits
+        )
+        {
+            var parent = el.Parent;
+            if (parent == null)
+            {
+                return null;
+            }
+
+            if (edits.TryGetValue(parent, out var deferred))
+            {
+                return deferred;
+            }
+
+            if (parent.ChildNodes.Length < BulkSiblingThreshold)
+            {
+                return null;
+            }
+
+            return edits[parent] = [];
+        }
+
+        // .NET-only, no upstream counterpart. Rebuilds each parent's child list once, innermost parent first, so that an unwrapped element hands over its final
+        // children.
+        static void ApplyDeferred(Dictionary<INode, Dictionary<INode, List<INode>?>> edits)
+        {
+            foreach (
+                var (parent, deferred) in edits.OrderByDescending(entry =>
+                {
+                    var depth = 0;
+                    for (var node = entry.Key.Parent; node != null; node = node.Parent)
+                    {
+                        depth++;
+                    }
+
+                    return depth;
+                })
+            )
+            {
+                DefuddleDom.RebuildChildren(
+                    parent,
+                    parent
+                        .ChildNodes.ToList()
+                        .SelectMany(child =>
+                            deferred.TryGetValue(child, out var replacement)
+                                ? replacement ?? child.ChildNodes.ToList()
+                                : [child]
+                        )
+                );
+            }
+
+            edits.Clear();
+        }
+
         // First pass: Process top-level wrapper elements
         bool ProcessTopLevelElements()
         {
@@ -2329,30 +2382,16 @@ internal static class DefuddleStandardize
                 )
                 .ToList();
             var modified = false;
-            var deferred =
-                element.ChildNodes.Length >= BulkSiblingThreshold
-                    ? new Dictionary<INode, List<INode>>()
-                    : null;
+            var edits = new Dictionary<INode, Dictionary<INode, List<INode>?>>();
             foreach (var el in topElements)
             {
-                if (ProcessElement(el, deferred))
+                if (ProcessElement(el, DeferredFor(el, edits)))
                 {
                     modified = true;
                 }
             }
 
-            if (deferred is { Count: > 0 })
-            {
-                DefuddleDom.RebuildChildren(
-                    element,
-                    element
-                        .ChildNodes.ToList()
-                        .SelectMany(child =>
-                            deferred.TryGetValue(child, out var replacement) ? replacement : [child]
-                        )
-                );
-            }
-
+            ApplyDeferred(edits);
             return modified;
         }
 
@@ -2379,17 +2418,25 @@ internal static class DefuddleStandardize
         // Second pass: Process remaining wrapper elements from deepest to shallowest
         bool ProcessRemainingElements()
         {
-            var allElements = element
+            var levels = element
                 .QuerySelectorAll(DefuddleConstants.BlockElementsSelector)
-                .OrderByDescending(GetDepth)
-                .ToList();
+                .GroupBy(GetDepth)
+                .OrderByDescending(level => level.Key);
             var modified = false;
-            foreach (var el in allElements)
+            var edits = new Dictionary<INode, Dictionary<INode, List<INode>?>>();
+            foreach (var level in levels)
             {
-                if (ProcessElement(el))
+                // An element is never an ancestor of another one of the same depth, so the edits of a level do not depend on
+                // each other. The next level reads the rebuilt child lists.
+                foreach (var el in level.ToList())
                 {
-                    modified = true;
+                    if (ProcessElement(el, DeferredFor(el, edits)))
+                    {
+                        modified = true;
+                    }
                 }
+
+                ApplyDeferred(edits);
             }
 
             return modified;
@@ -2402,6 +2449,7 @@ internal static class DefuddleStandardize
                 .QuerySelectorAll(DefuddleConstants.BlockElementsSelector)
                 .ToList();
             var modified = false;
+            var edits = new Dictionary<INode, Dictionary<INode, List<INode>?>>();
             foreach (var el in remainingElements)
             {
                 // Check if element only contains paragraphs
@@ -2413,11 +2461,23 @@ internal static class DefuddleStandardize
                 // Unwrap if it only contains paragraphs OR is a non-preserved wrapper element
                 if (onlyParagraphs || (!ShouldPreserveElement(el) && !HasDirectInlineContent(el)))
                 {
-                    ReplaceWithChildren(el);
+                    // Deferring is the same as editing in place because the checks above read only the element and its
+                    // children, and the one ancestor check (data-callout) never matches an element that gets unwrapped.
+                    var deferred = DeferredFor(el, edits);
+                    if (deferred != null)
+                    {
+                        deferred[el] = null;
+                    }
+                    else
+                    {
+                        ReplaceWithChildren(el);
+                    }
+
                     modified = true;
                 }
             }
 
+            ApplyDeferred(edits);
             return modified;
         }
 
