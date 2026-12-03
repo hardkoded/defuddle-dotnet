@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>Get the main content of any page as clean HTML or Markdown. A .NET port of defuddle.</Description>
+        <IsPackable>true</IsPackable>
+        <PackageTags>defuddle;readability;html;markdown;content-extraction;web-scraping</PackageTags>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="Defuddle.Tests" />
+    </ItemGroup>
+    <ItemGroup>
+        <PackageReference Include="AngleSharp" Version="1.8.5" />
+        <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+        <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
+    </ItemGroup>
+    <!--
+    Installs the Husky.Net git hooks (.husky/) for contributors on restore/build.
+    Skipped in CI (CI=true or HUSKY=0) and when the checkout has no .git directory.
+  -->
+    <Target
+        Name="Husky"
+        BeforeTargets="Restore;CollectPackageReferences"
+        Condition="'$(HUSKY)' != '0' AND '$(CI)' != 'true' AND Exists('$(MSBuildThisFileDirectory)../../.git')"
+    >
+        <Exec
+            Command="dotnet tool restore"
+            WorkingDirectory="$(MSBuildThisFileDirectory)../../"
+            StandardOutputImportance="Low"
+            StandardErrorImportance="High"
+            ContinueOnError="true"
+        />
+        <Exec
+            Command="dotnet husky install"
+            WorkingDirectory="$(MSBuildThisFileDirectory)../../"
+            StandardOutputImportance="Low"
+            StandardErrorImportance="High"
+            ContinueOnError="true"
+        />
+    </Target>
+</Project>
