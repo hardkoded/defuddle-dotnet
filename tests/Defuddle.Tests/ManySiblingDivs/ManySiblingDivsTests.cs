@@ -30,4 +30,34 @@ public sealed class ManySiblingDivsTests
         // Before the fix this took 90 seconds or more.
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(30), $"Took {timer.Elapsed}.");
     }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(300)]
+    public async Task KeepsTheSameOutputForFewAndManySiblings(int count)
+    {
+        var html =
+            "<html><body><article><p>Hello world text that is long enough to count as content.</p>"
+            + string.Concat(Enumerable.Range(0, count).Select(i => $"<div>sibling {i} text</div>"))
+            + "</article></body></html>";
+
+        var result = await DefuddleParser.ParseHtmlAsync(html);
+
+        // The bulk path for many siblings must give the same paragraphs as editing them one at a time.
+        var expected = string.Join(
+            " ",
+            Enumerable.Range(0, count).Select(i => $"sibling {i} text")
+        );
+        var text = string.Join(
+            " ",
+            System
+                .Text.RegularExpressions.Regex.Replace(result.Content, "<[^>]+>", " ")
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+        );
+        Assert.Contains(expected, text);
+        Assert.Equal(
+            count,
+            System.Text.RegularExpressions.Regex.Matches(result.Content, "<p>sibling").Count
+        );
+    }
 }
