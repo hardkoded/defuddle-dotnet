@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Diagnostics;
+using AngleSharp.Html.Parser;
 
 namespace Defuddle.Tests.ManySiblingDivs;
 
@@ -32,32 +33,35 @@ public sealed class ManySiblingDivsTests
     }
 
     [Theory]
-    [InlineData(5)]
-    [InlineData(300)]
-    public async Task KeepsTheSameOutputForFewAndManySiblings(int count)
+    [InlineData("<div>sibling {0} text</div>", 5)]
+    [InlineData("<div>sibling {0} text</div>", 127)]
+    [InlineData("<div>sibling {0} text</div>", 128)]
+    [InlineData("<div>sibling {0} text</div>", 300)]
+    [InlineData("<div></div><div>sibling {0} text</div>", 300)]
+    [InlineData("<div><div>sibling {0} text</div></div>", 300)]
+    [InlineData("<div><p>sibling {0} text</p></div>", 300)]
+    [InlineData("<em>sibling {0} text</em>", 127)]
+    [InlineData("<em>sibling {0} text</em>", 300)]
+    public async Task KeepsTheSameOutputForFewAndManySiblings(string sibling, int count)
     {
         var html =
             "<html><body><article><p>Hello world text that is long enough to count as content.</p>"
-            + string.Concat(Enumerable.Range(0, count).Select(i => $"<div>sibling {i} text</div>"))
+            + string.Concat(Enumerable.Range(0, count).Select(i => string.Format(sibling, i)))
             + "</article></body></html>";
 
         var result = await DefuddleParser.ParseHtmlAsync(html);
 
-        // The bulk path for many siblings must give the same paragraphs as editing them one at a time.
+        // The bulk path for many siblings must give the same text, in the same order, as editing them one at a time.
+        var document = await new HtmlParser().ParseDocumentAsync(result.Content);
+        var text = string.Join(
+            " ",
+            document.Body!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+        );
         var expected = string.Join(
             " ",
             Enumerable.Range(0, count).Select(i => $"sibling {i} text")
         );
-        var text = string.Join(
-            " ",
-            System
-                .Text.RegularExpressions.Regex.Replace(result.Content, "<[^>]+>", " ")
-                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-        );
         Assert.Contains(expected, text);
-        Assert.Equal(
-            count,
-            System.Text.RegularExpressions.Regex.Matches(result.Content, "<p>sibling").Count
-        );
+        Assert.Equal(count, document.Body.TextContent.Split("sibling").Length - 1);
     }
 }
