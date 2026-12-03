@@ -296,12 +296,6 @@ public sealed partial class DefuddleParser
         TimeSpan.FromSeconds(2)
     );
 
-    private static readonly Regex s_srcsetEntry = new(
-        @"(.+?)\s+([0-9]+(?:\.[0-9]+)?[wx])",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5)
-    );
-
     private static readonly Regex s_leadingComma = new(
         @"^,\s*",
         RegexOptions.None,
@@ -374,18 +368,16 @@ public sealed partial class DefuddleParser
     {
         var entries = new List<string>();
         var first = true;
-        foreach (
-            Match match in s_srcsetEntry.Matches(DefuddleDom.ThroughLastSrcsetDescriptor(srcset))
-        )
+        foreach (var match in DefuddleDom.SrcsetEntries(DefuddleDom.ThroughLastSrcsetDescriptor(srcset)))
         {
-            var url = match.Groups[1].Value.TrimJs();
+            var url = match.Url.TrimJs();
             if (!first)
             {
                 url = s_leadingComma.Replace(url, string.Empty);
             }
 
             first = false;
-            entries.Add(resolve(url) + " " + match.Groups[2].Value);
+            entries.Add(resolve(url) + " " + match.Descriptor);
         }
 
         if (entries.Count > 0)
