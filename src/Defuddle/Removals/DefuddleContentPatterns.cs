@@ -213,7 +213,10 @@ internal static class DefuddleContentPatterns
     /// Removes "eyebrow" elements: short category/taxonomy labels immediately preceding the first heading
     /// (e.g. "Blog post", "Announcements"). Runs before selector removal so the heading anchor is still present.
     /// </summary>
-    public static void RemoveEyebrowLabel(IElement mainContent)
+    public static void RemoveEyebrowLabel(
+        IElement mainContent,
+        List<DebugRemoval>? debugRemovals = null
+    )
     {
         var firstHeading = mainContent.QuerySelector("h1") ?? mainContent.QuerySelector("h2");
         if (firstHeading == null)
@@ -279,7 +282,8 @@ internal static class DefuddleContentPatterns
         IElement mainContent,
         string url,
         string title,
-        string description
+        string description,
+        List<DebugRemoval>? debugRemovals = null
     )
     {
         // Structural anchor for "where the prose body starts."

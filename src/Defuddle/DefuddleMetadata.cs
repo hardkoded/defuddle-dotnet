@@ -13,9 +13,6 @@ using AngleSharp.Dom;
 
 namespace Defuddle;
 
-/// <summary>A <c>meta</c> tag of the page. Maps to <c>MetaTagItem</c> in <c>defuddle/src/types.ts</c>.</summary>
-internal sealed record MetaTagItem(string? Name, string? Property, string? Content);
-
 /// <summary>The metadata of a page. Maps to <c>DefuddleMetadata</c> in <c>defuddle/src/types.ts</c>.</summary>
 internal sealed record DefuddleMetadata(
     string Title,

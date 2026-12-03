@@ -65,6 +65,7 @@ internal sealed class SubstackExtractor : BaseExtractor
     private readonly IElement? _noteImage;
     private readonly JsonObject? _postData;
     private readonly string? _postContentSelector;
+    private readonly string _injectedHtml = "";
 
     public SubstackExtractor(
         IDocument document,
@@ -86,18 +87,7 @@ internal sealed class SubstackExtractor : BaseExtractor
         _postData = ExtractPreloadData();
         if (GetString(_postData?["body_html"]).Length > 0)
         {
-            // Inject body_html into the document so the pipeline can process it
-            var existing = document.QuerySelector($"[{InjectedAttr}]");
-            if (existing == null)
-            {
-                var wrapper = document.CreateElement("div");
-                wrapper.SetAttribute(InjectedAttr, "");
-                wrapper.AppendChild(
-                    DefuddleDom.ParseHtml(document, GetString(_postData!["body_html"]))
-                );
-                document.Body!.AppendChild(wrapper);
-            }
-
+            _injectedHtml = GetString(_postData!["body_html"]);
             _postContentSelector = $"[{InjectedAttr}]";
             return;
         }
@@ -144,6 +134,9 @@ internal sealed class SubstackExtractor : BaseExtractor
     }
 
     public override bool CanExtract() => _postContentSelector != null || _noteText != null;
+
+    public override void PrepareDocument(IDocument document) =>
+        AppendWrapper(document, InjectedAttr, _injectedHtml);
 
     public override ExtractorResult Extract() =>
         _postContentSelector != null ? ExtractPost() : ExtractNote();

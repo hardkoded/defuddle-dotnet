@@ -25,7 +25,8 @@ internal static class DefuddleSelectors
         bool removeExact,
         bool removePartial,
         IElement? mainContent,
-        bool skipHiddenExactSelectors
+        bool skipHiddenExactSelectors,
+        List<DebugRemoval>? debugRemovals = null
     )
     {
         // Elements to remove, in document order, with the way they matched.
@@ -214,6 +215,13 @@ internal static class DefuddleSelectors
                 continue;
             }
 
+            debugRemovals?.Add(
+                new DebugRemoval
+                {
+                    Step = "removeBySelector",
+                    Text = DefuddleDom.TextPreview(element),
+                }
+            );
             element.Remove();
         }
     }

@@ -14,7 +14,7 @@ namespace Defuddle.Tests;
 public sealed class MathTests
 {
     private static string Convert(string body) =>
-        DefuddlePipeline
+        TestHelpers
             .ToMarkdown(
                 $"<html><head><title>T</title></head><body><article><p>Intro paragraph with enough words to be content.</p>{body}</article></body></html>",
                 "https://math.test/",

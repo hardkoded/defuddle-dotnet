@@ -21,9 +21,12 @@ internal static class DefuddleHidden
     /// Removes elements hidden by an inline style or a CSS framework utility class. Computed styles are not
     /// evaluated, as defuddle does not evaluate them outside a real browser.
     /// </summary>
-    public static void RemoveHiddenElements(IDocument document)
+    public static void RemoveHiddenElements(
+        IDocument document,
+        List<DebugRemoval>? debugRemovals = null
+    )
     {
-        var elementsToRemove = new List<IElement>();
+        var elementsToRemove = new List<(IElement Element, string Reason)>();
 
         foreach (var element in document.QuerySelectorAll("*"))
         {
@@ -41,7 +44,11 @@ internal static class DefuddleHidden
             var style = element.GetAttribute("style");
             if (!string.IsNullOrEmpty(style) && s_hiddenStylePattern.IsMatch(style))
             {
-                elementsToRemove.Add(element);
+                var reason =
+                    style!.Contains("display") ? "display:none"
+                    : style.Contains("visibility") ? "visibility:hidden"
+                    : "opacity:0";
+                elementsToRemove.Add((element, reason));
                 continue;
             }
 
@@ -61,6 +68,16 @@ internal static class DefuddleHidden
                 var token in className.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             )
             {
+                // empty:hidden only hides elements matching :empty.
+                if (
+                    token.EndsWith(":hidden", StringComparison.Ordinal)
+                    && token.Split(':').Contains("empty")
+                    && !element.Matches(":empty")
+                )
+                {
+                    continue;
+                }
+
                 // Match exact "hidden"/"invisible" and variant prefixes like "sm:hidden", "lg:invisible". Skip
                 // Tailwind arbitrary variants containing "[" (e.g. "[&_.class]:hidden"): those are conditional
                 // state selectors, not unconditional hiding.
@@ -73,15 +90,23 @@ internal static class DefuddleHidden
                     );
                 if (isExact || isVariant)
                 {
-                    elementsToRemove.Add(element);
+                    elementsToRemove.Add((element, "class:" + token));
                     break;
                 }
             }
         }
 
         // Batch remove all hidden elements
-        foreach (var element in elementsToRemove)
+        foreach (var (element, reason) in elementsToRemove)
         {
+            debugRemovals?.Add(
+                new DebugRemoval
+                {
+                    Step = "removeHiddenElements",
+                    Reason = reason,
+                    Text = DefuddleDom.TextPreview(element),
+                }
+            );
             element.Remove();
         }
     }

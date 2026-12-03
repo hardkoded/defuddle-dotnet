@@ -341,7 +341,11 @@ internal static class ContentScorer
     }
 
     /// <summary>Scores blocks based on their content and structure and removes those that are likely not content.</summary>
-    public static void ScoreAndRemove(IDocument document, IElement? mainContent)
+    public static void ScoreAndRemove(
+        IDocument document,
+        IElement? mainContent,
+        List<DebugRemoval>? debugRemovals = null
+    )
     {
         // Track all elements to be removed
         var elementsToRemove = new HashSet<IElement>();
@@ -396,6 +400,13 @@ internal static class ContentScorer
         // Remove all collected elements in a single pass
         foreach (var element in elementsToRemove)
         {
+            debugRemovals?.Add(
+                new DebugRemoval
+                {
+                    Step = "scoreAndRemove",
+                    Text = DefuddleDom.TextPreview(element),
+                }
+            );
             element.Remove();
         }
     }

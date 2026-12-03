@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Darío Kondratiuk
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 
 namespace Defuddle;
@@ -102,6 +104,177 @@ internal static class DefuddleDom
 
     /// <summary>Reads an element's inner HTML. Maps to <c>serializeHTML</c>.</summary>
     public static string SerializeHtml(IElement element) => element.InnerHtml;
+
+    private static readonly Regex s_plainCssIdent = new(
+        @"^(?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*\z",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+
+    private static readonly Regex s_cssQuoted = new(
+        @"[""\\]",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+
+    private static readonly Regex s_cssControl = new(
+        @"[\x01-\x1f\x7f]",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(2)
+    );
+
+    /// <summary>
+    /// Builds a selector matching a class token or ID, or <c>null</c> if DOM engines can't round-trip the value. Maps to
+    /// <c>classOrIdSelector</c>.
+    /// </summary>
+    public static string? ClassOrIdSelector(string attribute, string value)
+    {
+        // NUL and non-ASCII whitespace don't round-trip through selectors in every DOM engine.
+        if (
+            value.Length == 0
+            || value.Any(c =>
+                c == '\0'
+                || (TurndownDom.IsJsWhitespace(c) && c is not (>= '\t' and <= '\r' or ' '))
+                || c == '\v'
+            )
+        )
+        {
+            return null;
+        }
+
+        if (s_plainCssIdent.IsMatch(value))
+        {
+            return (attribute == "class" ? "." : "#") + value;
+        }
+
+        var escaped = s_cssControl.Replace(s_cssQuoted.Replace(value, "\\$&"), match =>
+            "\\" + ((int)match.Value[0]).ToString("x", CultureInfo.InvariantCulture) + " "
+        );
+        return "["
+            + attribute
+            + (attribute == "class" ? "~" : string.Empty)
+            + "=\""
+            + escaped
+            + "\"]";
+    }
+
+    // Keep this list in sync with UnsafeElementSelector.
+    private static readonly HashSet<string> s_unsafeElementTags =
+    [
+        "SCRIPT",
+        "STYLE",
+        "NOSCRIPT",
+        "TEMPLATE",
+        "FRAME",
+        "FRAMESET",
+        "OBJECT",
+        "EMBED",
+        "APPLET",
+        "BASE",
+        "ANIMATE",
+        "SET",
+        "ANIMATEMOTION",
+        "ANIMATETRANSFORM",
+        "ANIMATECOLOR",
+        "DISCARD",
+    ];
+
+    // Iframes are kept for embeds and math scripts for LaTeX. Styles can load remote resources, SMIL can change sanitized URLs
+    // and templates hide content from descendant traversal.
+    private const string UnsafeElementSelector =
+        "script:not([type^=\"math/\"]), style, noscript, template, frame, frameset, object, embed, applet, base, "
+        + "animate, set, animatemotion, animatetransform, animatecolor, discard, "
+        + "animateMotion, animateTransform, animateColor, math title";
+
+    private static bool IsUnsafeElement(IElement element)
+    {
+        var tag = element.TagName.ToUpperInvariant();
+        if (tag == "SCRIPT")
+        {
+            return !(element.GetAttribute("type") ?? string.Empty)
+                .ToLowerInvariant()
+                .StartsWith("math/", StringComparison.Ordinal);
+        }
+
+        if (tag == "TITLE")
+        {
+            return element.Closest("math") != null;
+        }
+
+        return s_unsafeElementTags.Contains(tag);
+    }
+
+    /// <summary>
+    /// Removes dangerous elements and attributes. Returns <c>true</c> if the root is unsafe and must not be serialized. Maps to
+    /// <c>stripUnsafeElements</c>.
+    /// </summary>
+    public static bool StripUnsafeElements(IElement root)
+    {
+        // QuerySelectorAll excludes the root.
+        var unsafeRoot = IsUnsafeElement(root);
+        if (unsafeRoot)
+        {
+            foreach (var attribute in root.Attributes.ToList())
+            {
+                root.RemoveAttribute(attribute.NamespaceUri, attribute.LocalName);
+            }
+
+            while (root.FirstChild != null)
+            {
+                root.RemoveChild(root.FirstChild);
+            }
+
+            if (root is AngleSharp.Html.Dom.IHtmlTemplateElement template)
+            {
+                while (template.Content.FirstChild != null)
+                {
+                    template.Content.RemoveChild(template.Content.FirstChild);
+                }
+            }
+        }
+
+        foreach (var element in root.QuerySelectorAll(UnsafeElementSelector).ToList())
+        {
+            element.Remove();
+        }
+
+        foreach (var element in new[] { root }.Concat(root.QuerySelectorAll("*")).ToList())
+        {
+            foreach (var attribute in element.Attributes.ToList())
+            {
+                var name = attribute.Name.ToLowerInvariant();
+                if (name.StartsWith("on", StringComparison.Ordinal) || name == "srcdoc")
+                {
+                    element.RemoveAttribute(attribute.NamespaceUri, attribute.LocalName);
+                }
+                else if (name is "href" or "src" or "action" or "formaction" or "xlink:href")
+                {
+                    // SVG data URLs can run scripts in iframes.
+                    var allowInlineImage = !(
+                        name == "src"
+                        && string.Equals(
+                            element.TagName,
+                            "IFRAME",
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    );
+                    if (IsDangerousUrl(attribute.Value, allowInlineImage))
+                    {
+                        element.RemoveAttribute(attribute.NamespaceUri, attribute.LocalName);
+                    }
+                }
+            }
+        }
+
+        return unsafeRoot;
+    }
+
+    /// <summary>The start of the text of an element, for debug output. Maps to <c>textPreview</c>.</summary>
+    public static string TextPreview(IElement element)
+    {
+        var text = element.TextContent.TrimJs();
+        return text.Length > 200 ? text.Substring(0, 200) : text;
+    }
 
     /// <summary>Unwraps an element: replaces it with its child nodes.</summary>
     internal static void ReplaceWithChildren(IElement element) =>

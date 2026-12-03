@@ -19,51 +19,71 @@ public enum IncludeReplies
     None,
 }
 
-/// <summary>
-/// Options for the HTML content extractor. Options that control the output format, logging, or network access are set by the tool.
-/// Maps to <c>DefuddleOptions</c>.
-/// </summary>
+/// <summary>Options of <see cref="DefuddleParser"/>. Maps to <c>DefuddleOptions</c>.</summary>
 public sealed class DefuddleOptions
 {
-    /// <summary>CSS selector of the element that holds the main content. By default the extractor picks it.</summary>
-    public string? ContentSelector { get; set; }
+    /// <summary>Return debug information in the response and skip some cleanup that would hide the page structure. Defaults to <c>false</c>.</summary>
+    public bool Debug { get; set; }
 
-    /// <summary>
-    /// Preferred language of the content (a BCP 47 tag such as <c>en</c>, <c>fr</c> or <c>ja</c>). Defuddle uses it to pick the
-    /// language of site-specific extractors, which are not ported, so it has no effect on the extracted content yet.
-    /// </summary>
-    public string? Language { get; set; }
+    /// <summary>URL of the page being parsed. Defaults to the URL of the document.</summary>
+    public string? Url { get; set; }
 
-    /// <summary>
-    /// Which replies to include in the extracted content. Defaults to <see cref="IncludeReplies.Extractors"/>. Replies come from
-    /// site-specific extractors, which are not ported, so it has no effect on the extracted content yet.
-    /// </summary>
-    public IncludeReplies? IncludeReplies { get; set; }
+    /// <summary>Convert <see cref="DefuddleResponse.Content"/> to Markdown. Defaults to <c>false</c>.</summary>
+    public bool Markdown { get; set; }
 
-    /// <summary>
-    /// Standardize the extracted content: heading, link, list, table and attribute normalization before the markdown conversion.
-    /// Defaults to <c>true</c>.
-    /// </summary>
-    public bool Standardize { get; set; } = true;
-
-    /// <summary>Remove images from the result. Defaults to <c>false</c>.</summary>
-    public bool RemoveImages { get; set; }
-
-    /// <summary>Remove elements that are hidden from view. Defaults to <c>true</c>.</summary>
-    public bool RemoveHiddenElements { get; set; } = true;
-
-    /// <summary>Remove small images (icons, tracking pixels) and images without a usable source. Defaults to <c>true</c>.</summary>
-    public bool RemoveSmallImages { get; set; } = true;
-
-    /// <summary>Remove elements by content patterns (read time, boilerplate, article cards, metadata). Defaults to <c>true</c>.</summary>
-    public bool RemoveContentPatterns { get; set; } = true;
-
-    /// <summary>Remove non-content blocks by scoring (link density, text ratios, navigation indicators). Defaults to <c>true</c>.</summary>
-    public bool RemoveLowScoring { get; set; } = true;
+    /// <summary>Include Markdown in <see cref="DefuddleResponse.ContentMarkdown"/>. Defaults to <c>false</c>.</summary>
+    public bool SeparateMarkdown { get; set; }
 
     /// <summary>Remove elements that match the exact clutter selectors (ads, social widgets, ...). Defaults to <c>true</c>.</summary>
     public bool RemoveExactSelectors { get; set; } = true;
 
     /// <summary>Remove elements whose class, id or test attributes contain a clutter pattern. Defaults to <c>true</c>.</summary>
     public bool RemovePartialSelectors { get; set; } = true;
+
+    /// <summary>Remove images from the result. Defaults to <c>false</c>.</summary>
+    public bool RemoveImages { get; set; }
+
+    /// <summary>
+    /// Allow async extractors to fetch content from third-party APIs when no content can be extracted from the local HTML.
+    /// Only the asynchronous methods fetch. Defaults to <c>true</c>.
+    /// </summary>
+    public bool UseAsync { get; set; } = true;
+
+    /// <summary>Remove elements that are hidden from view. Defaults to <c>true</c>.</summary>
+    public bool RemoveHiddenElements { get; set; } = true;
+
+    /// <summary>Remove non-content blocks by scoring (link density, text ratios, navigation indicators). Defaults to <c>true</c>.</summary>
+    public bool RemoveLowScoring { get; set; } = true;
+
+    /// <summary>Remove small images (icons, tracking pixels) and images without a usable source. Defaults to <c>true</c>.</summary>
+    public bool RemoveSmallImages { get; set; } = true;
+
+    /// <summary>Standardize the extracted content (footnotes, headings, code blocks, etc.). Defaults to <c>true</c>.</summary>
+    public bool Standardize { get; set; } = true;
+
+    /// <summary>Remove elements by content patterns (read time, boilerplate, article cards). Defaults to <c>true</c>.</summary>
+    public bool RemoveContentPatterns { get; set; } = true;
+
+    /// <summary>CSS selector of the element that holds the main content, bypassing the auto-detection.</summary>
+    public string? ContentSelector { get; set; }
+
+    /// <summary>
+    /// Preferred language of the content (a BCP 47 tag such as <c>en</c>, <c>fr</c> or <c>ja</c>). Sent as the
+    /// <c>Accept-Language</c> header and used to select transcript tracks in extractors such as YouTube.
+    /// </summary>
+    public string? Language { get; set; }
+
+    /// <summary>Which replies to include in the extracted content. Defaults to <see cref="IncludeReplies.Extractors"/>.</summary>
+    public IncludeReplies IncludeReplies { get; set; } = IncludeReplies.Extractors;
+
+    /// <summary>Collect per-step timings in <see cref="DefuddleResponse.Profile"/>. Defaults to <c>false</c>.</summary>
+    public bool Profile { get; set; }
+
+    /// <summary>
+    /// The client used for every request extractors make (for example YouTube transcripts or Reddit comments). Stands for the
+    /// <c>fetch</c> option. A shared client is used by default.
+    /// </summary>
+    public System.Net.Http.HttpClient? HttpClient { get; set; }
+
+    internal DefuddleOptions Copy() => (DefuddleOptions)MemberwiseClone();
 }

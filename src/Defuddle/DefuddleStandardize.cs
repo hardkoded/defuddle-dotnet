@@ -17,7 +17,7 @@ internal static class DefuddleStandardize
     /// (keeping the classes the extractor emits), removes empty elements and extra <c>&lt;br&gt;</c> elements. Maps to
     /// <c>standardizeExtractorOutput</c>.
     /// </summary>
-    public static void StandardizeExtractorOutput(IElement element)
+    public static void StandardizeExtractorOutput(IElement element, bool debug = false)
     {
         StripUnwantedAttributes(element, true);
         RemoveEmptyElements(element);
@@ -243,7 +243,14 @@ internal static class DefuddleStandardize
     /// Standardizes the extracted content: heading, link, list, table and attribute normalization, applied before the markdown
     /// conversion. Maps to <c>standardizeContent</c>. The debug mode of upstream is not ported, as the tool does not expose it.
     /// </summary>
-    public static void StandardizeContent(IElement element, string? title, IDocument doc)
+    public static void StandardizeContent(
+        IElement element,
+        string? title,
+        string? language,
+        IDocument doc,
+        bool debug = false,
+        Dictionary<string, double>? profile = null
+    )
     {
         StandardizeDropCaps(element);
         StandardizeSpaces(element);

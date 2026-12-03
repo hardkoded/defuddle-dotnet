@@ -86,8 +86,6 @@ internal sealed class MediumExtractor : BaseExtractor
         var author = GetAuthor();
         var publication = GetPublication();
 
-        // Clean before getDescription so it doesn't pick up UI text
-        CleanArticle();
         var description = subtitle.Length > 0 ? subtitle : GetDescription();
 
         return new ExtractorResult
@@ -105,32 +103,37 @@ internal sealed class MediumExtractor : BaseExtractor
         };
     }
 
-    /// <summary>Removes Medium UI elements from the article before the standard pipeline processes it. Runs on the live DOM.</summary>
-    private void CleanArticle()
+    public override void PrepareDocument(IDocument document)
     {
-        if (_article == null)
+        var article = document.QuerySelector("article.meteredContent")
+            ?? document.QuerySelector("article");
+        if (article != null)
         {
-            return;
+            CleanArticle(article);
         }
+    }
 
+    // Removes Medium UI elements before the standard pipeline reads the article.
+    private static void CleanArticle(IElement article)
+    {
         // Unwrap role="button" containers around images: the pipeline removes [role="button"] elements, which would kill the images
-        foreach (var button in _article.QuerySelectorAll("figure [role=\"button\"]"))
+        foreach (var button in article.QuerySelectorAll("figure [role=\"button\"]"))
         {
             button.Replace(button.ChildNodes.ToArray());
         }
 
         // Also remove role="button" on tooltip containers around author info
-        foreach (var element in _article.QuerySelectorAll("[role=\"tooltip\"]"))
+        foreach (var element in article.QuerySelectorAll("[role=\"tooltip\"]"))
         {
             element.RemoveAttribute("role");
         }
 
         // Remove subscription promo banners (links to medium.com/plans)
-        foreach (var link in _article.QuerySelectorAll("a[href*=\"medium.com/plans\"]"))
+        foreach (var link in article.QuerySelectorAll("a[href*=\"medium.com/plans\"]"))
         {
             // Remove the closest block-level ancestor that wraps only the promo
             var wrapper = link.Closest("div");
-            if (wrapper != null && wrapper != _article)
+            if (wrapper != null && wrapper != article)
             {
                 wrapper.Remove();
             }
@@ -141,14 +144,14 @@ internal sealed class MediumExtractor : BaseExtractor
         }
 
         // Remove related article previews
-        foreach (var element in _article.QuerySelectorAll("[data-testid=\"post-preview\"]"))
+        foreach (var element in article.QuerySelectorAll("[data-testid=\"post-preview\"]"))
         {
             element.Remove();
         }
 
         // Remove engagement buttons
         foreach (
-            var element in _article.QuerySelectorAll(
+            var element in article.QuerySelectorAll(
                 "[data-testid*=\"Clap\"], [data-testid*=\"Bookmark\"], [data-testid*=\"Share\"], [data-testid*=\"Response\"]"
             )
         )
@@ -158,7 +161,7 @@ internal sealed class MediumExtractor : BaseExtractor
 
         // Remove author photo, name, and read time
         foreach (
-            var element in _article.QuerySelectorAll(
+            var element in article.QuerySelectorAll(
                 "[data-testid=\"authorPhoto\"], [data-testid=\"authorName\"], [data-testid=\"storyReadTime\"]"
             )
         )
@@ -167,7 +170,7 @@ internal sealed class MediumExtractor : BaseExtractor
         }
 
         // Remove UI text, dates, read-time, and standalone noise
-        foreach (var element in _article.QuerySelectorAll("p, span, div"))
+        foreach (var element in article.QuerySelectorAll("p, span, div"))
         {
             var text = element.TextContent.Trim();
             if (text.Length == 0)
@@ -238,7 +241,10 @@ internal sealed class MediumExtractor : BaseExtractor
             return "";
         }
 
-        foreach (var paragraph in _article.QuerySelectorAll("p"))
+        // Clean a copy so the description skips UI text without changing the page.
+        var article = (IElement)_article.Clone(true);
+        CleanArticle(article);
+        foreach (var paragraph in article.QuerySelectorAll("p"))
         {
             var text = paragraph.TextContent.Trim();
 

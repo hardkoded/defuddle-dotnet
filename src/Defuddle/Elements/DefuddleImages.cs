@@ -181,7 +181,7 @@ internal static class DefuddleImages
                 bestSrcset = bestSource.GetAttribute("srcset");
                 if (!string.IsNullOrEmpty(bestSrcset))
                 {
-                    bestSrc = ExtractFirstUrlFromSrcset(bestSrcset!);
+                    bestSrc = ExtractLargestUrlFromSrcset(bestSrcset!);
                 }
             }
         }
@@ -206,7 +206,7 @@ internal static class DefuddleImages
                 srcsetValue = bestSrcset ?? string.Empty;
             }
 
-            var firstUrl = ExtractFirstUrlFromSrcset(srcsetValue!);
+            var firstUrl = ExtractLargestUrlFromSrcset(srcsetValue!);
             if (!string.IsNullOrEmpty(firstUrl) && IsValidImageUrl(firstUrl!))
             {
                 imgElement.SetAttribute("src", firstUrl);
@@ -468,7 +468,7 @@ internal static class DefuddleImages
         img.SetAttribute("srcset", srcset);
 
         // Extract the first URL from srcset as the src
-        var firstUrl = ExtractFirstUrlFromSrcset(srcset);
+        var firstUrl = ExtractLargestUrlFromSrcset(srcset);
         if (!string.IsNullOrEmpty(firstUrl) && IsValidImageUrl(firstUrl!))
         {
             img.SetAttribute("src", firstUrl);
@@ -929,11 +929,8 @@ internal static class DefuddleImages
         return newImg;
     }
 
-    // Extract the first URL from a srcset attribute.
-    // Handles URLs that contain commas (e.g., Substack CDN URLs like
-    // https://substackcdn.com/image/fetch/$s_!YemM!,w_424,c_limit,f_webp/...)
-    // by parsing based on width/density descriptors rather than splitting on commas.
-    private static string? ExtractFirstUrlFromSrcset(string srcset)
+    // Extracts the largest URL of a srcset attribute, parsing by descriptors rather than commas, as URLs may contain commas.
+    public static string? ExtractLargestUrlFromSrcset(string srcset)
     {
         if (srcset.TrimJs().Length == 0)
         {
@@ -941,29 +938,40 @@ internal static class DefuddleImages
         }
 
         var trimmed = srcset.TrimJs();
-
-        // Match srcset entries by finding URL + descriptor pairs.
-        // Each entry ends with a width descriptor (e.g., "424w") or density descriptor (e.g., "2x").
-        // The URL is everything before the whitespace that precedes the descriptor.
         var lastIndex = 0;
-        var match = s_srcsetEntryPattern.Match(trimmed);
-        while (match.Success)
+        string? bestUrl = null;
+        double bestSize = -1;
+        foreach (Match match in s_srcsetEntryPattern.Matches(trimmed))
         {
-            // Extract URL from this entry, trimming any leading comma+whitespace from previous entry
             var url = match.Groups[1].Value.TrimJs();
             if (lastIndex > 0)
             {
-                // Remove leading comma separator from previous entry
                 url = s_leadingComma.Replace(url, string.Empty);
             }
 
             lastIndex = match.Index + match.Length;
-            if (url.Length > 0 && !IsSvgDataUrl(url))
+            if (url.Length == 0 || IsSvgDataUrl(url))
             {
-                return url;
+                continue;
             }
 
-            match = match.NextMatch();
+            var number = match.Value.Substring(
+                match.Value.TrimEnd().LastIndexOfAny([' ', '\t', '\n', '\r']) + 1
+            );
+            var size = double.Parse(
+                number.TrimEnd('w', 'x'),
+                System.Globalization.CultureInfo.InvariantCulture
+            );
+            if (size > bestSize)
+            {
+                bestSize = size;
+                bestUrl = url;
+            }
+        }
+
+        if (bestUrl != null)
+        {
+            return bestUrl;
         }
 
         // Fallback: try extracting URL before first whitespace (for srcset with single entry and no descriptor)

@@ -329,7 +329,7 @@ public sealed class ExtractorPipelineTests
             )
         );
         var (title, content) = WithMapping(mapping, () =>
-            DefuddlePipeline.ToMarkdown(Html, "https://sanitize.test/dir/page", null)
+            TestHelpers.ToMarkdown(Html, "https://sanitize.test/dir/page", null)
         );
 
         Assert.Equal("From extractor", title);
@@ -346,7 +346,7 @@ public sealed class ExtractorPipelineTests
         var html =
             "<html><head><title>Page</title></head><body><article><p>main article text that is long enough to win</p></article><div id=\"chosen\"><p>chosen element</p></div></body></html>";
         var (title, content) = WithMapping(mapping, () =>
-            DefuddlePipeline.ToMarkdown(html, "https://selector.test/", null)
+            TestHelpers.ToMarkdown(html, "https://selector.test/", null)
         );
 
         Assert.Equal("Page", title);
@@ -359,7 +359,7 @@ public sealed class ExtractorPipelineTests
     {
         var mapping = Mapping("generic.test", () => Result("<p>extractor</p>"), canExtract: false);
         var (_, content) = WithMapping(mapping, () =>
-            DefuddlePipeline.ToMarkdown(Html, "https://generic.test/", null)
+            TestHelpers.ToMarkdown(Html, "https://generic.test/", null)
         );
 
         Assert.Contains("generic", content);
@@ -378,7 +378,7 @@ public sealed class ExtractorPipelineTests
                 ),
         };
         WithMapping(mapping, () =>
-            DefuddlePipeline.ToMarkdown(
+            TestHelpers.ToMarkdown(
                 Html,
                 "https://options.test/",
                 new DefuddleOptions { Language = "fr", IncludeReplies = IncludeReplies.All }

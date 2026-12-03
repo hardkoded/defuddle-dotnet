@@ -88,13 +88,11 @@ internal abstract class ConversationExtractor(
         tempDoc.Body!.AppendChild(container);
 
         // Run Defuddle on our formatted content
-        var contentHtml = DefuddlePipeline.ExtractContentHtml(
+        var defuddled = new DefuddleParser(
             tempDoc,
-            "about:blank",
-            new DefuddleOptions(),
-            null,
-            null
-        ) ?? string.Empty;
+            new DefuddleOptions { Url = "about:blank" }
+        ).Parse();
+        var contentHtml = defuddled.Content;
 
         return new ExtractorResult
         {
@@ -113,9 +111,9 @@ internal abstract class ConversationExtractor(
                 ["description"] = string.IsNullOrEmpty(metadata.Description)
                     ? $"{metadata.Site} conversation with {messages.Count} messages"
                     : metadata.Description!,
-                ["wordCount"] = ContentScorer
-                    .CountWords(DefuddleDom.ParseHtml(tempDoc, contentHtml).TextContent)
-                    .ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["wordCount"] = defuddled.WordCount.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture
+                ),
             },
         };
     }

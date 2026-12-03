@@ -71,6 +71,26 @@ internal abstract class BaseExtractor
 
     public abstract ExtractorResult Extract();
 
+    /// <summary>
+    /// Changes the pipeline's copy of the page before it reads a returned content selector. DOM changes go here, never on
+    /// <see cref="Document"/>, which can be the document of the caller. Maps to <c>prepareDocument</c>.
+    /// </summary>
+    public virtual void PrepareDocument(IDocument document) { }
+
+    /// <summary>Appends rendered HTML to the copy, inside a wrapper a content selector can find. Maps to <c>appendWrapper</c>.</summary>
+    protected static void AppendWrapper(IDocument document, string attribute, string html)
+    {
+        if (string.IsNullOrEmpty(html) || document.Body == null)
+        {
+            return;
+        }
+
+        var wrapper = document.CreateElement("div");
+        wrapper.SetAttribute(attribute, string.Empty);
+        wrapper.AppendChild(DefuddleDom.ParseHtml(document, html));
+        document.Body.AppendChild(wrapper);
+    }
+
     public virtual bool CanExtractAsync() => false;
 
     /// <summary>

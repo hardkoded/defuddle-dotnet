@@ -15,7 +15,7 @@ public sealed class ConversationExtractorTests
 {
     private static string Convert(string html, string url, out string? title)
     {
-        (title, var content) = DefuddlePipeline.ToMarkdown(html, url, null);
+        (title, var content) = TestHelpers.ToMarkdown(html, url, null);
         return content;
     }
 

@@ -29,6 +29,7 @@ internal sealed class NytimesExtractor : BaseExtractor
 
     private readonly JsonObject? _preloadedData;
     private readonly string? _contentSelector;
+    private readonly string _renderedHtml = "";
 
     public NytimesExtractor(
         IDocument document,
@@ -44,22 +45,16 @@ internal sealed class NytimesExtractor : BaseExtractor
             var body = FirstTruthy(_preloadedData["sprinkledBody"], _preloadedData["body"]);
             if (body?["content"] is JsonArray { Count: > 0 } content)
             {
-                // Inject rendered content into the document for the pipeline
-                var existing = document.QuerySelector($"[{InjectedAttr}]");
-                if (existing == null)
-                {
-                    var wrapper = document.CreateElement("div");
-                    wrapper.SetAttribute(InjectedAttr, "");
-                    wrapper.AppendChild(DefuddleDom.ParseHtml(document, RenderBlocks(content)));
-                    document.Body!.AppendChild(wrapper);
-                }
-
+                _renderedHtml = RenderBlocks(content);
                 _contentSelector = $"[{InjectedAttr}]";
             }
         }
     }
 
     public override bool CanExtract() => _contentSelector != null;
+
+    public override void PrepareDocument(IDocument document) =>
+        AppendWrapper(document, InjectedAttr, _renderedHtml);
 
     public override ExtractorResult Extract()
     {
