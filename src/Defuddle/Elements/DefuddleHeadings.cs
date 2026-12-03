@@ -10,6 +10,10 @@ namespace Defuddle;
 /// <summary>Heading standardization. Maps to <c>defuddle/src/elements/headings.ts</c>.</summary>
 internal static class DefuddleHeadings
 {
+    // Footnote references produced by standardizeFootnotes
+    private const string FootnoteRefMarker = "sup[id^=\"fnref:\"]";
+    private const string FootnoteRef = FootnoteRefMarker + " > a[href^=\"#fn:\"]";
+
     private static readonly Regex s_permalinkSymbol = new(
         "^[#¶§🔗﻿]\\z",
         RegexOptions.None,
@@ -52,10 +56,15 @@ internal static class DefuddleHeadings
             return false;
         }
 
+        if (node.Matches(FootnoteRef))
+        {
+            return false;
+        }
+
         var href = node.GetAttribute("href") ?? string.Empty;
         var title = (node.GetAttribute("title") ?? string.Empty).ToLowerInvariant();
         var className = (node.GetAttribute("class") ?? string.Empty).ToLowerInvariant();
-        var text = node.TextContent.Trim();
+        var text = node.TextContent.TrimJs();
 
         if (href.StartsWith("#", StringComparison.Ordinal))
         {
@@ -77,6 +86,29 @@ internal static class DefuddleHeadings
         }
 
         return s_permalinkSymbol.IsMatch(text);
+    }
+
+    // Headings are flattened to text, except for math and footnote references
+    private static void AppendHeadingContent(INode source, IElement target)
+    {
+        foreach (var node in source.ChildNodes.ToList())
+        {
+            if (node.NodeType == NodeType.Text)
+            {
+                target.AppendChild(node);
+            }
+            else if (node is IElement el)
+            {
+                if (el.Matches("math") || el.Matches(FootnoteRefMarker))
+                {
+                    target.AppendChild(el);
+                }
+                else
+                {
+                    AppendHeadingContent(el, target);
+                }
+            }
+        }
     }
 
     private static bool IsHeadingNavElement(IElement node)
@@ -101,6 +133,17 @@ internal static class DefuddleHeadings
             && node.QuerySelectorAll("a").Any(a => IsPermalinkAnchor(a));
     }
 
+    private static string TrimStartJs(string value)
+    {
+        var start = 0;
+        while (start < value.Length && value.Substring(start, 1).TrimJs().Length == 0)
+        {
+            start++;
+        }
+
+        return value.Substring(start);
+    }
+
     private static IElement TransformHeading(IElement el, IDocument doc)
     {
         var newHeading = doc.CreateElement(el.LocalName.ToLowerInvariant());
@@ -117,73 +160,55 @@ internal static class DefuddleHeadings
         // Fast path: no child elements means no nav elements to remove
         if (el.Children.Length == 0)
         {
-            newHeading.TextContent = el.TextContent.Trim();
+            newHeading.TextContent = el.TextContent.TrimJs();
             return newHeading;
         }
 
         // Clone the element so we can modify it without affecting the original
         var clone = (IElement)el.Clone(true);
+        var toRemove = clone.QuerySelectorAll("*").Where(IsHeadingNavElement).ToList();
 
-        // Single pass: collect navigation text and build removal list
-        var navigationText = new List<(IElement Element, string Text)>();
-        var toRemove = new List<IElement>();
-        foreach (var child in clone.QuerySelectorAll("*").ToList())
+        // Keep the first navigation element in case it holds the whole title
+        var fallback = toRemove.Count > 0 ? (IElement)toRemove[0].Clone(true) : null;
+
+        // A wrapper holding the whole title can also hold its permalink
+        if (fallback != null)
         {
-            if (!IsHeadingNavElement(child))
+            var stripped = (IElement)fallback.Clone(true);
+            foreach (var a in stripped.QuerySelectorAll("a").ToList())
             {
-                continue;
+                if (IsPermalinkAnchor(a))
+                {
+                    a.Remove();
+                }
             }
 
-            SetNavigationText(navigationText, child, child.TextContent.Trim());
-
-            // If this element contains the only text content of its parent, store its text to be used for the parent
-            var parent = child.ParentElement;
-            if (
-                parent != null
-                && !ReferenceEquals(parent, clone)
-                && parent.TextContent.Trim() == child.TextContent.Trim()
-            )
+            if (stripped.TextContent.TrimJs().Length > 0)
             {
-                SetNavigationText(navigationText, parent, child.TextContent.Trim());
+                DefuddleDom.TransferContent(stripped, fallback);
             }
-
-            toRemove.Add(child);
         }
 
-        // Remove navigation elements
         foreach (var element in toRemove)
         {
             element.Remove();
         }
 
-        // Get the text content after removing navigation elements
-        var textContent = clone.TextContent.Trim();
+        var source = clone.TextContent.TrimJs().Length == 0 && fallback != null ? fallback : clone;
+        AppendHeadingContent(source, newHeading);
 
-        // If we lost all text content but had navigation text, use that instead
-        if (textContent.Length == 0 && navigationText.Count > 0)
+        var firstChild = newHeading.FirstChild;
+        var lastChild = newHeading.LastChild;
+        if (firstChild is IText first)
         {
-            textContent = navigationText[0].Text;
+            first.Data = TrimStartJs(first.Data);
         }
 
-        newHeading.TextContent = textContent;
+        if (lastChild is IText last)
+        {
+            last.Data = last.Data.TrimEndJs();
+        }
+
         return newHeading;
-    }
-
-    // Map.set keeps the first insertion position of a key and replaces its value.
-    private static void SetNavigationText(
-        List<(IElement Element, string Text)> map,
-        IElement key,
-        string text
-    )
-    {
-        var index = map.FindIndex(entry => ReferenceEquals(entry.Element, key));
-        if (index >= 0)
-        {
-            map[index] = (key, text);
-        }
-        else
-        {
-            map.Add((key, text));
-        }
     }
 }

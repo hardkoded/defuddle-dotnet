@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Darío Kondratiuk
 // SPDX-License-Identifier: MIT
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -19,8 +20,14 @@ internal static class DefuddleStandardize
     /// </summary>
     public static void StandardizeExtractorOutput(IElement element, bool debug = false)
     {
-        StripUnwantedAttributes(element, true);
-        RemoveEmptyElements(element);
+        StripUnwantedAttributes(element, debug, true);
+
+        // StandardizeContent likewise skips this in debug mode, to keep the structure inspectable.
+        if (!debug)
+        {
+            RemoveEmptyElements(element);
+        }
+
         StripExtraBrElements(element);
     }
 
@@ -120,12 +127,12 @@ internal static class DefuddleStandardize
         s_timeout
     );
     private static readonly Regex s_startsWithPunctuationRegex = new(
-        "^[,.!?:;)\\]”’—–]",
+        "^[,.!?:;)\\]”’'—–]",
         RegexOptions.None,
         s_timeout
     );
     private static readonly Regex s_endsWithPunctuationRegex = new(
-        "[,.!?:;(\\[“‘—–]" + JsSpace + "*\\z",
+        "[,.!?:;(\\[“‘'—–]" + JsSpace + "*\\z",
         RegexOptions.None,
         s_timeout
     );
@@ -156,6 +163,21 @@ internal static class DefuddleStandardize
         s_timeout
     );
     private static readonly Regex s_beginRegex = new(@"\\begin\{", RegexOptions.None, s_timeout);
+
+    // Attributes kept on top of the allowed ones in debug mode. Maps to ALLOWED_ATTRIBUTES_DEBUG in constants.ts.
+    private static readonly HashSet<string> s_allowedAttributesDebug = ["class", "id"];
+
+    private static readonly Regex s_frenchLanguageRegex = new(
+        @"^fr(?:-|_|\z)",
+        RegexOptions.IgnoreCase,
+        s_timeout
+    );
+
+    private static readonly Regex s_spaceBeforeLowPunctuationRegex = new(
+        JsSpace + "+([,.])",
+        RegexOptions.None,
+        s_timeout
+    );
 
     private static readonly HashSet<string> s_dataAsAllowed =
     [
@@ -241,7 +263,8 @@ internal static class DefuddleStandardize
 
     /// <summary>
     /// Standardizes the extracted content: heading, link, list, table and attribute normalization, applied before the markdown
-    /// conversion. Maps to <c>standardizeContent</c>. The debug mode of upstream is not ported, as the tool does not expose it.
+    /// conversion. Debug mode skips the flattening and cleanup steps to preserve the structure. The time spent in each step,
+    /// in milliseconds, is added to <paramref name="profile"/>. Maps to <c>standardizeContent</c>.
     /// </summary>
     public static void StandardizeContent(
         IElement element,
@@ -252,22 +275,68 @@ internal static class DefuddleStandardize
         Dictionary<string, double>? profile = null
     )
     {
-        StandardizeDropCaps(element);
-        StandardizeSpaces(element);
-        RemoveHtmlComments(element);
-        StandardizeHeadings(element, title, doc);
-        WrapPreformattedCode(element, doc);
-        StandardizeElements(element, doc);
-        ResolveSvgColors(element);
-        ReplaceCustomElements(element, doc);
-        ConvertDataAsSpans(element, doc);
-        ConvertBlockSpans(element, doc);
-        UnwrapLayoutTables(element);
-        FlattenWrapperElements(element, doc);
-        DefuddleHeadings.RemovePermalinkAnchors(element);
-        StripUnwantedAttributes(element, false);
-        UnwrapBareSpans(element);
+        void Step(string name, Action action) => Measure(profile, name, action);
 
+        Step("standardizeDropCaps", () => StandardizeDropCaps(element));
+        Step("standardizeSpaces", () => StandardizeSpaces(element));
+        Step("removeHtmlComments", () => RemoveHtmlComments(element));
+        Step("standardizeHeadings", () => StandardizeHeadings(element, title, doc));
+        Step("wrapPreformattedCode", () => WrapPreformattedCode(element, doc));
+        Step("standardizeElements", () => StandardizeElements(element, doc, profile));
+        Step("resolveSvgColors", () => ResolveSvgColors(element));
+
+        if (debug)
+        {
+            Step("stripUnwantedAttributes", () => StripUnwantedAttributes(element, debug));
+            Step("removeTrailingHeadings", () => RemoveTrailingHeadings(element));
+            Step("stripExtraBrElements", () => StripExtraBrElements(element));
+            return;
+        }
+
+        Step("replaceCustomElements", () => ReplaceCustomElements(element, doc));
+        Step("convertDataAsSpans", () => ConvertDataAsSpans(element, doc));
+        Step("convertBlockSpans", () => ConvertBlockSpans(element, doc));
+        Step("unwrapLayoutTables", () => UnwrapLayoutTables(element));
+        Step("flattenWrapperElements[1]", () => FlattenWrapperElements(element, doc));
+        Step("removePermalinkAnchors", () => DefuddleHeadings.RemovePermalinkAnchors(element));
+        Step("stripUnwantedAttributes", () => StripUnwantedAttributes(element, debug));
+        Step("unwrapBareSpans", () => UnwrapBareSpans(element));
+        Step("unwrapSpecialLinks", () => UnwrapSpecialLinks(element, doc));
+        Step("removeObsoleteElements", () =>
+        {
+            foreach (var el in element.QuerySelectorAll("object, embed, applet").ToList())
+            {
+                el.Remove();
+            }
+        });
+        Step("removeEmptyElements", () => RemoveEmptyElements(element));
+        Step("removeTrailingHeadings", () => RemoveTrailingHeadings(element));
+        Step("removeOrphanedDividers[1]", () => RemoveOrphanedDividers(element));
+        Step("flattenWrapperElements[2]", () => FlattenWrapperElements(element, doc));
+        Step("removeOrphanedDividers[2]", () => RemoveOrphanedDividers(element));
+        Step("stripExtraBrElements", () => StripExtraBrElements(element));
+        Step("removeEmptyLines", () =>
+            RemoveEmptyLines(element, doc, KeepsSpaceBeforeHighPunctuation(language))
+        );
+    }
+
+    // Runs a step, adding its duration in whole milliseconds to the profile when there is one.
+    private static void Measure(Dictionary<string, double>? profile, string name, Action action)
+    {
+        if (profile == null)
+        {
+            action();
+            return;
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        action();
+        profile.TryGetValue(name, out var total);
+        profile[name] = total + Math.Round(stopwatch.Elapsed.TotalMilliseconds);
+    }
+
+    private static void UnwrapSpecialLinks(IElement element, IDocument doc)
+    {
         // Unwrap links inside inline code: markdown can't render links in backtick code
         foreach (var link in element.QuerySelectorAll("code a").ToList())
         {
@@ -319,19 +388,6 @@ internal static class DefuddleStandardize
                 UnwrapElement(link);
             }
         }
-
-        foreach (var el in element.QuerySelectorAll("object, embed, applet").ToList())
-        {
-            el.Remove();
-        }
-
-        RemoveEmptyElements(element);
-        RemoveTrailingHeadings(element);
-        RemoveOrphanedDividers(element);
-        FlattenWrapperElements(element, doc);
-        RemoveOrphanedDividers(element);
-        StripExtraBrElements(element);
-        RemoveEmptyLines(element, doc);
     }
 
     private static bool IsHeadingTag(string nodeName) =>
@@ -418,8 +474,8 @@ internal static class DefuddleStandardize
         return list;
     }
 
-    // Wraps <code> elements that have white-space: pre (via inline style) in a <pre> element, so they get treated as code
-    // blocks.
+    // Wraps <code> elements with preformatted whitespace or explicit line breaks in a <pre> element, so they get treated as
+    // code blocks.
     private static void WrapPreformattedCode(IElement element, IDocument doc)
     {
         foreach (var code in element.QuerySelectorAll("code").ToList())
@@ -430,9 +486,8 @@ internal static class DefuddleStandardize
                 continue;
             }
 
-            // Check inline style for white-space: pre
             var style = code.GetAttribute("style") ?? string.Empty;
-            if (!s_whitePreRegex.IsMatch(style))
+            if (!s_whitePreRegex.IsMatch(style) && !IsLineBrokenCodeBlock(code))
             {
                 continue;
             }
@@ -442,6 +497,18 @@ internal static class DefuddleStandardize
             code.Parent?.InsertBefore(pre, code);
             pre.AppendChild(code);
         }
+    }
+
+    // <br> marks code lines only when the code stands alone in its block, not inline in prose or a table cell.
+    private static bool IsLineBrokenCodeBlock(IElement code)
+    {
+        if (code.QuerySelector("br") == null || code.Closest("td, th") != null)
+        {
+            return false;
+        }
+
+        var parent = code.ParentElement;
+        return parent != null && parent.TextContent.TrimJs() == code.TextContent.TrimJs();
     }
 
     private static void StandardizeSpaces(IElement element)
@@ -1313,10 +1380,23 @@ internal static class DefuddleStandardize
         return 1;
     }
 
-    private static void RemoveEmptyLines(IElement element, IDocument doc)
+    // French typography puts a space before ? ! : ; so the space must not be collapsed into the punctuation for French
+    // documents.
+    private static bool KeepsSpaceBeforeHighPunctuation(string? language) =>
+        s_frenchLanguageRegex.IsMatch((language ?? string.Empty).TrimJs());
+
+    private static void RemoveEmptyLines(
+        IElement element,
+        IDocument doc,
+        bool keepSpaceBeforeHighPunctuation = false
+    )
     {
+        var spaceBeforePunctuation = keepSpaceBeforeHighPunctuation
+            ? s_spaceBeforeLowPunctuationRegex
+            : s_spaceBeforePunctuationRegex;
+
         // First pass: remove empty text nodes
-        static void RemoveEmptyTextNodes(INode node)
+        void RemoveEmptyTextNodes(INode node)
         {
             // Skip if inside pre or code
             if (node is IElement el)
@@ -1352,7 +1432,7 @@ internal static class DefuddleStandardize
                     newText = s_tabsRegex.Replace(newText, " "); // Tabs -> spaces
                     newText = s_manySpacesRegex.Replace(newText, " "); // 2+ spaces -> 1 space
                     newText = s_onlySpacesRegex.Replace(newText, " "); // Multiple spaces between elements -> single space
-                    newText = s_spaceBeforePunctuationRegex.Replace(newText, "$1"); // Remove spaces before punctuation
+                    newText = spaceBeforePunctuation.Replace(newText, "$1"); // Remove spaces before punctuation
 
                     // Clean up zero-width characters (except ZWNJ ‌ used in Farsi) and multiple non-breaking spaces
                     newText = s_zeroWidthRegex.Replace(newText, string.Empty);
@@ -1488,75 +1568,26 @@ internal static class DefuddleStandardize
         CleanupEmptyElements(element);
     }
 
-    private static void StandardizeElements(IElement element, IDocument doc)
+    private static void StandardizeElements(
+        IElement element,
+        IDocument doc,
+        Dictionary<string, double>? profile = null
+    )
     {
+        void Step(string name, Action action) => Measure(profile, "se:" + name, action);
+
         // Wrap raw $...$ and $$...$$ LaTeX delimiters in <math> elements so the math rules below can process them. Only
         // fires when MathJax/KaTeX scripts are present but haven't rendered (no JS execution).
-        DefuddleMathBase.WrapRawLatexDelimiters(element, doc);
+        Step("wrapRawLatexDelimiters", () => DefuddleMathBase.WrapRawLatexDelimiters(element, doc));
 
-        // Convert images from LaTeX rendering services into <math> elements. Uses URL-based heuristics (not domain
-        // allowlists) to detect encoded LaTeX, then falls back to alt text containing LaTeX commands.
-        foreach (var img in element.QuerySelectorAll("img[src]").ToList())
-        {
-            var src = img.GetAttribute("src");
-            if (string.IsNullOrEmpty(src))
-            {
-                continue;
-            }
-
-            var latex = DefuddleMathBase.ExtractLatexFromImageSrc(src!);
-
-            // Fall back to alt text if it contains LaTeX commands
-            if (string.IsNullOrEmpty(latex))
-            {
-                var alt = img.GetAttribute("alt") ?? string.Empty;
-                if (DefuddleMathBase.LooksLikeLatexRe.IsMatch(alt))
-                {
-                    latex = alt;
-                }
-            }
-
-            if (string.IsNullOrEmpty(latex))
-            {
-                continue;
-            }
-
-            var isBlock =
-                s_beginRegex.IsMatch(latex!)
-                || (
-                    img.ParentElement?.LocalName.ToLowerInvariant() == "p"
-                    && img.ParentElement.ChildNodes.Length == 1
-                );
-            var mathEl = DefuddleMath.CreateCleanMathEl(null, latex, isBlock, doc);
-            ReplaceWith(img, mathEl);
-        }
+        // Convert images from LaTeX rendering services into <math> elements.
+        Step("convertLatexImages", () => ConvertLatexImages(element, doc));
 
         // Convert elements based on standardization rules
         foreach (var rule in s_elementStandardizationRules)
         {
-            List<IElement> elements;
-            try
-            {
-                elements = element.QuerySelectorAll(rule.Selector).ToList();
-            }
-            catch (DomException)
-            {
-                // Skip the rule gracefully when the selector is not supported.
-                continue;
-            }
-
-            foreach (var el in elements)
-            {
-                // A previous transform in this rule may have detached the element.
-                if (el.Parent == null)
-                {
-                    continue;
-                }
-
-                // If there's a transform function, use it to create the new element
-                var transformed = rule.Transform(el, doc);
-                ReplaceWith(el, transformed);
-            }
+            var selectorKey = rule.Selector.Substring(0, Math.Min(30, rule.Selector.Length));
+            Step(selectorKey, () => ApplyRule(element, doc, rule));
         }
 
         // Fix invalid <code><pre> nesting left by sites that wrap <pre> in an outer <code> as a highlight container. After
@@ -1749,6 +1780,78 @@ internal static class DefuddleStandardize
         // Verso (Lean docs) emits many adjacent command/output blocks. Merge contiguous transformed blocks back into one
         // readable block.
         MergeAdjacentVersoCodeBlocks(element);
+    }
+
+    // Converts images from LaTeX rendering services into <math> elements. Uses URL-based heuristics (not domain allowlists)
+    // to detect encoded LaTeX, then falls back to alt text containing LaTeX commands.
+    private static void ConvertLatexImages(IElement element, IDocument doc)
+    {
+        foreach (var img in element.QuerySelectorAll("img[src]").ToList())
+        {
+            var src = img.GetAttribute("src");
+            if (string.IsNullOrEmpty(src))
+            {
+                continue;
+            }
+
+            var latex = DefuddleMathBase.ExtractLatexFromImageSrc(src!);
+
+            // Fall back to alt text if it contains LaTeX commands
+            if (string.IsNullOrEmpty(latex))
+            {
+                var alt = img.GetAttribute("alt") ?? string.Empty;
+                if (DefuddleMathBase.LooksLikeLatexRe.IsMatch(alt))
+                {
+                    latex = alt;
+                }
+            }
+
+            if (string.IsNullOrEmpty(latex))
+            {
+                continue;
+            }
+
+            var isBlock =
+                s_beginRegex.IsMatch(latex!)
+                || (
+                    img.ParentElement?.LocalName.ToLowerInvariant() == "p"
+                    && img.ParentElement.ChildNodes.Length == 1
+                );
+            var mathEl = DefuddleMath.CreateCleanMathEl(null, latex, isBlock, doc);
+            ReplaceWith(img, mathEl);
+        }
+    }
+
+    private static void ApplyRule(IElement element, IDocument doc, ElementStandardizationRule rule)
+    {
+        if (rule.FastCheck != null && element.QuerySelector(rule.FastCheck) == null)
+        {
+            return;
+        }
+
+        List<IElement> elements;
+        try
+        {
+            elements = element.QuerySelectorAll(rule.Selector).ToList();
+        }
+        catch (DomException)
+        {
+            // Skip the rule gracefully when the selector is not supported.
+            return;
+        }
+
+        foreach (var el in elements)
+        {
+            // A previous transform in this rule may have detached the element.
+            if (el.Parent == null)
+            {
+                continue;
+            }
+
+            // If there's a transform function, use it to create the new element
+            var transformed = rule.Transform(el, doc);
+            ReplaceWith(el, transformed);
+        }
     }
 
     private static bool HasPresentationalMathContent(IElement mathEl)
@@ -2240,7 +2343,11 @@ internal static class DefuddleStandardize
 
     // Strips attributes that carry no meaning once the page's CSS is gone. With extractorOutput set (HTML built by a site
     // extractor) only the classes the extractor itself emits are kept (see IsExtractorClass).
-    private static void StripUnwantedAttributes(IElement element, bool extractorOutput)
+    private static void StripUnwantedAttributes(
+        IElement element,
+        bool debug,
+        bool extractorOutput = false
+    )
     {
         void ProcessElement(IElement el)
         {
@@ -2248,7 +2355,7 @@ internal static class DefuddleStandardize
             // purpose)
             if (IsSvgElement(el))
             {
-                if (el.HasAttribute("class"))
+                if (!debug && el.HasAttribute("class"))
                 {
                     el.RemoveAttribute("class");
                 }
@@ -2286,13 +2393,20 @@ internal static class DefuddleStandardize
                     )
                     // Marks the extractor output wrapper (emitted by BuildContentHtml).
                     || (extractorOutput && attrName == "data-defuddle")
+                    // Transcript start times (emitted by BuildTranscript).
+                    || (
+                        extractorOutput
+                        && attrName == "data-timestamp"
+                        && el.ClassList.Contains("timestamp")
+                    )
                 )
                 {
                     continue;
                 }
 
                 // Extractor markup classes survive. The page-authored classes sitting next to them in the same attribute do not.
-                if (extractorOutput && attrName == "class")
+                // Skipped in debug mode, which keeps every class so the structure stays inspectable.
+                if (extractorOutput && !debug && attrName == "class")
                 {
                     var kept = FilterExtractorClasses(attrValue);
                     if (kept.Length > 0)
@@ -2306,8 +2420,17 @@ internal static class DefuddleStandardize
                     }
                 }
 
-                // Only standard attributes are allowed
-                if (!DefuddleConstants.AllowedAttributes.Contains(attrName))
+                // In debug mode, debug attributes and data- attributes survive too
+                var allowed =
+                    DefuddleConstants.AllowedAttributes.Contains(attrName)
+                    || (
+                        debug
+                        && (
+                            s_allowedAttributesDebug.Contains(attrName)
+                            || attrName.StartsWith("data-", StringComparison.Ordinal)
+                        )
+                    );
+                if (!allowed)
                 {
                     el.RemoveAttribute(attr.Name);
                 }
@@ -2330,6 +2453,20 @@ internal static class DefuddleStandardize
         static bool IsEmptyElement(IElement el)
         {
             if (DefuddleConstants.AllowedEmptyElements.Contains(el.LocalName.ToLowerInvariant()))
+            {
+                return false;
+            }
+
+            // Empty MathML nodes can be argument slots, spacing or matrix cells
+            if (el.ParentElement?.Closest("math") != null)
+            {
+                return false;
+            }
+
+            if (
+                el.LocalName.ToLowerInvariant() == "math"
+                && el.GetAttribute("data-latex")?.TrimJs().Length > 0
+            )
             {
                 return false;
             }
