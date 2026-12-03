@@ -8,9 +8,11 @@
         <Project Path="examples/Quickstart/Quickstart.csproj" />
     </Folder>
     <Folder Name="/src/">
+        <Project Path="src/Defuddle.Cli/Defuddle.Cli.csproj" />
         <Project Path="src/Defuddle/Defuddle.csproj" />
     </Folder>
     <Folder Name="/tests/">
+        <Project Path="tests/Defuddle.Cli.Tests/Defuddle.Cli.Tests.csproj" />
         <Project Path="tests/Defuddle.Tests/Defuddle.Tests.csproj" />
     </Folder>
 </Solution>

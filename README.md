@@ -145,9 +145,10 @@ Pages from sites such as GitHub, Reddit, Hacker News, YouTube, Wikipedia, and X 
 ```shell
 dotnet tool install -g Defuddle.Cli
 defuddle parse https://example.com/article --markdown
+curl -L https://stephango.com/saw | defuddle parse --json
 ```
 
-See [CLI](docs/articles/cli.md).
+The tool needs the .NET 10 runtime. It parses a file, a URL, or HTML on standard input. See [CLI](docs/articles/cli.md) for every option.
 
 ## Coming from JavaScript
 

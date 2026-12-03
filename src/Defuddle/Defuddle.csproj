@@ -10,6 +10,7 @@
     </ItemGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="Defuddle.Tests" />
+        <InternalsVisibleTo Include="Defuddle.Cli" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="AngleSharp" Version="1.8.5" />

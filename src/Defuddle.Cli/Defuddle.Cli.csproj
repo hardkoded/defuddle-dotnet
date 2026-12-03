@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>The defuddle command-line tool: get the main content of any page as clean HTML or Markdown. A .NET port of the defuddle CLI.</Description>
+        <OutputType>Exe</OutputType>
+        <TargetFrameworks>net10.0</TargetFrameworks>
+        <IsPackable>true</IsPackable>
+        <PackAsTool>true</PackAsTool>
+        <ToolCommandName>defuddle</ToolCommandName>
+        <PackageId>Defuddle.Cli</PackageId>
+        <PackageTags>defuddle;readability;html;markdown;content-extraction;cli;dotnet-tool</PackageTags>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <None Include="README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="Defuddle.Cli.Tests" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\Defuddle\Defuddle.csproj" />
+    </ItemGroup>
+</Project>
