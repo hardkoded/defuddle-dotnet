@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>Parses a document that was loaded with AngleSharp.</Description>
+    </PropertyGroup>
+</Project>

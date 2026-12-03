@@ -1,0 +1,45 @@
+---
+title: Documentation
+description: Unofficial community .NET port of defuddle.
+sidebar:
+  label: Docs
+  order: 0
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+Defuddle for .NET gets the main content of a web page as clean HTML or Markdown, with the page's metadata. It is an unofficial community port of [defuddle](https://github.com/kepano/defuddle) by Steph Ango (@kepano). It ports upstream 0.19.13.
+
+## Quickstart
+
+```bash
+dotnet add package Defuddle
+```
+
+```csharp
+using Defuddle;
+
+var html = File.ReadAllText("page.html");
+var result = DefuddleParser.ParseHtml(
+    html,
+    new DefuddleOptions { Url = "https://example.com/article", Markdown = true }
+);
+
+Console.WriteLine(result.Title);
+Console.WriteLine(result.Content);
+```
+
+## Guides
+
+<CardGrid>
+  <LinkCard title="Quickstart" href={`${import.meta.env.BASE_URL}quickstart/`} description="Install the package and parse a page." />
+  <LinkCard title="Options" href={`${import.meta.env.BASE_URL}options/`} description="Every DefuddleOptions property and its default." />
+  <LinkCard title="Response and metadata" href={`${import.meta.env.BASE_URL}response/`} description="What a parse returns." />
+  <LinkCard title="Markdown" href={`${import.meta.env.BASE_URL}markdown/`} description="Markdown output and HTML standardization." />
+  <LinkCard title="Site extractors" href={`${import.meta.env.BASE_URL}extractors/`} description="Sites with their own extraction rules." />
+  <LinkCard title="Debugging" href={`${import.meta.env.BASE_URL}debugging/`} description="Find out why content was removed." />
+  <LinkCard title="CLI" href={`${import.meta.env.BASE_URL}cli/`} description="Parse pages from the terminal." />
+  <LinkCard title="Migrating from upstream" href={`${import.meta.env.BASE_URL}migrating/`} description="JavaScript names and their C# equivalents." />
+  <LinkCard title="Releases" href={`${import.meta.env.BASE_URL}releases/`} description="Release notes for each tagged version." />
+  <LinkCard title="API reference" href={`${import.meta.env.BASE_URL}api/`} description="Generated from the Defuddle library." />
+</CardGrid>

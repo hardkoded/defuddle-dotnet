@@ -1,0 +1,4 @@
+* text=auto eol=lf
+tests/Defuddle.Tests/Fixtures/** -text
+tests/Defuddle.Tests/Expected/** -text
+*.png binary

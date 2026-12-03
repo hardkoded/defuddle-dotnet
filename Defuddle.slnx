@@ -1,0 +1,16 @@
+<Solution>
+    <Folder Name="/examples/">
+        <Project Path="examples/AngleSharpDocument/AngleSharpDocument.csproj" />
+        <Project Path="examples/ArticleDocs/ArticleDocs.csproj" />
+        <Project Path="examples/Debugging/Debugging.csproj" />
+        <Project Path="examples/FetchUrl/FetchUrl.csproj" />
+        <Project Path="examples/Markdown/Markdown.csproj" />
+        <Project Path="examples/Quickstart/Quickstart.csproj" />
+    </Folder>
+    <Folder Name="/src/">
+        <Project Path="src/Defuddle/Defuddle.csproj" />
+    </Folder>
+    <Folder Name="/tests/">
+        <Project Path="tests/Defuddle.Tests/Defuddle.Tests.csproj" />
+    </Folder>
+</Solution>

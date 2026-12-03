@@ -1,0 +1,8 @@
+# Build output and generated files.
+**/bin/
+**/obj/
+artifacts/
+tests/parity/generated/
+docs-site/
+tests/Defuddle.Tests/Fixtures/
+tests/Defuddle.Tests/Expected/

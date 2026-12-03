@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>Shows debug mode, the pipeline toggles, and the content selector.</Description>
+    </PropertyGroup>
+</Project>
