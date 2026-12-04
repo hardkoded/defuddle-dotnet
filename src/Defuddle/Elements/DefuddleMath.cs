@@ -16,14 +16,17 @@ namespace Defuddle;
 internal static class DefuddleMath
 {
     /// <summary>The math standardization rules. Maps to <c>mathRules</c>.</summary>
-    public static readonly IReadOnlyList<ElementStandardizationRule> MathRules = CreateMathRules(RenderToString);
+    public static readonly IReadOnlyList<ElementStandardizationRule> MathRules = CreateMathRules(
+        RenderToString
+    );
 
     /// <summary>Renders LaTeX to markup. Maps to <c>temml.renderToString</c>.</summary>
     internal delegate string RenderToStringDelegate(string latex, TemmlOptions options);
 
     /// <summary>Creates the math rules over a renderer. Maps to <c>mathRules</c>. A test seam for upstream's mock of <c>temml</c>.</summary>
-    internal static IReadOnlyList<ElementStandardizationRule> CreateMathRules(RenderToStringDelegate renderToString) =>
-        DefuddleMathBase.CreateMathRules(GetLatexFromElement, CreateLatexToMathML(renderToString));
+    internal static IReadOnlyList<ElementStandardizationRule> CreateMathRules(
+        RenderToStringDelegate renderToString
+    ) => DefuddleMathBase.CreateMathRules(GetLatexFromElement, CreateLatexToMathML(renderToString));
 
     /// <summary>Converts LaTeX to a MathML element, or returns null. Maps to <c>latexToMathML</c>.</summary>
     internal static LatexToMathML CreateLatexToMathML(RenderToStringDelegate renderToString) =>

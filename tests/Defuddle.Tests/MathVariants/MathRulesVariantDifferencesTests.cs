@@ -40,7 +40,9 @@ public sealed class MathRulesVariantDifferencesTests
     [Fact]
     public void FullFallsBackToLaTeXTextWhenLaTeXConversionThrows()
     {
-        var rules = DefuddleMath.CreateMathRules((_, _) => throw new InvalidOperationException("boom"));
+        var rules = DefuddleMath.CreateMathRules(
+            (_, _) => throw new InvalidOperationException("boom")
+        );
         var (result, _) = MathVariantsHelpers.Transform(rules, LatexOnly);
 
         Assert.Empty(result.Children);
