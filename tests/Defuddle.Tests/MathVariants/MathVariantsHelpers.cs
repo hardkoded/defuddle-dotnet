@@ -28,12 +28,18 @@ internal static class MathVariantsHelpers
     public static IReadOnlyList<ElementStandardizationRule> Rules(string variant) =>
         variant == "core" ? s_coreRules : DefuddleMath.MathRules;
 
-    public static (IElement Result, IElement Parent) Transform(string variant, string html)
+    public static (IElement Result, IElement Parent) Transform(string variant, string html) =>
+        Transform(Rules(variant), html);
+
+    public static (IElement Result, IElement Parent) Transform(
+        IReadOnlyList<ElementStandardizationRule> rules,
+        string html
+    )
     {
         var document = TestHelpers.ParseDocument($"<html><body>{html}</body></html>");
         var element = document.QuerySelector("#target")!;
         var parent = element.ParentElement!;
-        var result = Rules(variant)[0].Transform(element, document);
+        var result = rules[0].Transform(element, document);
         return (result, parent);
     }
 }

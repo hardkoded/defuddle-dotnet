@@ -56,6 +56,9 @@ SOFTWARE.
 
 ----
 
+The LaTeX to MathML conversion uses the Temml package (https://github.com/hardkoded/temml-dotnet), a port of
+Temml (https://github.com/ronkok/Temml), used under the MIT License.
+
 The MathML to LaTeX conversion in this package is a port of mathml-to-latex
 (https://github.com/asnunes/mathml-to-latex), used under the MIT License.
 

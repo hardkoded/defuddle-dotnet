@@ -17,7 +17,7 @@ There is one library package. The core, full, and Node.js bundles of upstream ha
 
 ## Differences
 
-- Math follows upstream's full bundle from MathML to LaTeX (a port of `mathml-to-latex`). The LaTeX to MathML converter, `temml`, is not ported, so LaTeX-only math stays LaTeX text.
+- Math follows upstream's full bundle from MathML to LaTeX (a port of `mathml-to-latex`). LaTeX to MathML uses the `Temml` package, a port of `temml`, so LaTeX-only math becomes MathML as upstream's. A formula that cannot be converted stays LaTeX text.
 - AngleSharp runs no page scripts and computes no layout. Only inline styles and attributes show whether an element is hidden or small, and the YouTube extractor reads a transcript panel that is already in the HTML but cannot open one.
 - Without a page URL, relative links stay as written, as upstream.
 - HTML nested more than 512 levels deep is not processed: the content is the plain text of the page.
