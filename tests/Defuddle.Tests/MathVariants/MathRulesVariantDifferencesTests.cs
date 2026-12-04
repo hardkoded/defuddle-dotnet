@@ -5,8 +5,8 @@
 namespace Defuddle.Tests.MathVariants;
 
 /// <summary>
-/// Maps to <c>describe('math rules variant differences')</c> in <c>tests/math-variants.test.ts</c>. The tests of the
-/// LaTeX-to-MathML converter (<c>temml</c>) are left out: it is not ported.
+/// Maps to <c>describe('math rules variant differences')</c> in <c>tests/math-variants.test.ts</c>. Upstream mocks
+/// <c>temml</c> in two tests. The port passes a renderer to <see cref="DefuddleMath.CreateMathRules"/>.
 /// </summary>
 public sealed class MathRulesVariantDifferencesTests
 {
@@ -23,6 +23,36 @@ public sealed class MathRulesVariantDifferencesTests
 
         Assert.Equal("block", result.GetAttribute("display"));
         Assert.Equal("\\frac{a}{b}", result.GetAttribute("data-latex"));
+        Assert.Empty(result.Children);
+        Assert.Equal("\\frac{a}{b}", result.TextContent);
+    }
+
+    [Fact]
+    public void FullConvertsLaTeXOnlyMathToMathML()
+    {
+        var (result, _) = MathVariantsHelpers.Transform("full", LatexOnly);
+
+        Assert.Equal("block", result.GetAttribute("display"));
+        Assert.Equal("\\frac{a}{b}", result.GetAttribute("data-latex"));
+        Assert.NotNull(result.QuerySelector("mfrac"));
+    }
+
+    [Fact]
+    public void FullFallsBackToLaTeXTextWhenLaTeXConversionThrows()
+    {
+        var rules = DefuddleMath.CreateMathRules((_, _) => throw new InvalidOperationException("boom"));
+        var (result, _) = MathVariantsHelpers.Transform(rules, LatexOnly);
+
+        Assert.Empty(result.Children);
+        Assert.Equal("\\frac{a}{b}", result.TextContent);
+    }
+
+    [Fact]
+    public void FullFallsBackToLaTeXTextWhenConversionYieldsNoMathElement()
+    {
+        var rules = DefuddleMath.CreateMathRules((_, _) => "<span></span>");
+        var (result, _) = MathVariantsHelpers.Transform(rules, LatexOnly);
+
         Assert.Empty(result.Children);
         Assert.Equal("\\frac{a}{b}", result.TextContent);
     }

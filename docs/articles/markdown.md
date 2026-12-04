@@ -72,7 +72,7 @@ Inline references and footnotes are converted to one format, which becomes `[^1]
 
 ### Math
 
-Math elements, including MathJax and KaTeX, are converted to a standard `math` element, and become `$...$` and `$$...$$` in Markdown. When a page has MathML without a LaTeX source, the LaTeX is derived from the MathML, with a port of `mathml-to-latex`. The other direction is not ported: upstream's full bundle builds MathML from LaTeX with `temml`, while this package keeps LaTeX-only math as LaTeX text.
+Math elements, including MathJax and KaTeX, are converted to a standard `math` element, and become `$...$` and `$$...$$` in Markdown. When a page has MathML without a LaTeX source, the LaTeX is derived from the MathML, with a port of `mathml-to-latex`. The other direction uses the [`Temml`](https://www.nuget.org/packages/Temml) package, a port of `temml`, as upstream's full bundle does. When a formula cannot be converted, it stays LaTeX text.
 
 ### Callouts
 
