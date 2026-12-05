@@ -7,57 +7,58 @@ using Defuddle.MathMlToLatex;
 namespace Defuddle.Tests.ErrorHandler;
 
 /// <summary>
-/// Covers <c>ErrorHandler</c> of <c>mathml-to-latex@1.8.0</c>. Upstream's <c>error-handler.test.ts</c> was not readable
-/// from this repository's references, so these cases follow the behavior of the published source and are not a port of its
-/// <c>it</c> blocks.
+/// Ports <c>src/infra/usecases/xmldom-to-mathml-elements/error-handler.test.ts</c> of <c>mathml-to-latex@1.8.0</c>.
 /// </summary>
 public sealed class ErrorHandlerTests
 {
     [Fact]
-    public void FixErrorReturnsXmlUnchangedForOtherErrors()
+    public void LeavesTheXmlUntouchedAndRecordsNothingForAnUnrelatedError()
     {
-        var sut = new Defuddle.MathMlToLatex.ErrorHandler();
-        const string Xml = "<math><mi>a</mi></math>";
+        var handler = new Defuddle.MathMlToLatex.ErrorHandler();
 
-        Assert.Equal(Xml, sut.FixError(Xml, "unclosed tag"));
-        Assert.False(sut.IsThereAnyErrors());
+        Assert.Equal(
+            "<math></math>",
+            handler.FixError("<math></math>", "some unrelated parse error")
+        );
+        Assert.False(handler.IsThereAnyErrors());
     }
 
     [Fact]
-    public void FixErrorRemovesNamedAttributeWithoutValue()
+    public void StripsAValueLessAttributeReportedAsAMissedValueWarning()
     {
-        var sut = new Defuddle.MathMlToLatex.ErrorHandler();
+        var handler = new Defuddle.MathMlToLatex.ErrorHandler();
 
-        var result = sut.FixError(
-            "<mfenced open='{' close=><mi>a</mi></mfenced>",
-            "attribute \"close\" missed value"
+        var fixedXml = handler.FixError(
+            "<mfenced open='{' close ></mfenced>",
+            "attribute \"close\" missed value!! \"close\" instead!!"
         );
 
-        Assert.Equal("<mfenced open='{' ><mi>a</mi></mfenced>", result);
-        Assert.True(sut.IsThereAnyErrors());
+        Assert.True(handler.IsThereAnyErrors());
+        Assert.DoesNotContain("close", fixedXml);
     }
 
     [Fact]
-    public void FixErrorRemovesGenericAttributeWithoutValue()
+    public void RecoversFromTheAttValueFatalErrorOfAnAttrWithNoValue()
     {
-        var sut = new Defuddle.MathMlToLatex.ErrorHandler();
+        var handler = new Defuddle.MathMlToLatex.ErrorHandler();
 
-        var result = sut.FixError(
-            "<mfenced open='{' close= ><mi>a</mi></mfenced>",
+        var fixedXml = handler.FixError(
+            "<mfenced open='{' close= ></mfenced>",
             "AttValue: ' or \" expected"
         );
 
-        Assert.Equal("<mfenced open='{'  ><mi>a</mi></mfenced>", result);
+        Assert.True(handler.IsThereAnyErrors());
+        Assert.DoesNotContain("close=", fixedXml);
     }
 
     [Fact]
-    public void CleanErrorsForgetsRecordedErrors()
+    public void ClearsRecordedErrors()
     {
-        var sut = new Defuddle.MathMlToLatex.ErrorHandler();
-        sut.FixError("<mo a=>", "attribute value missed");
+        var handler = new Defuddle.MathMlToLatex.ErrorHandler();
 
-        sut.CleanErrors();
+        handler.FixError("<x close ></x>", "attribute \"close\" missed value");
+        handler.CleanErrors();
 
-        Assert.False(sut.IsThereAnyErrors());
+        Assert.False(handler.IsThereAnyErrors());
     }
 }
