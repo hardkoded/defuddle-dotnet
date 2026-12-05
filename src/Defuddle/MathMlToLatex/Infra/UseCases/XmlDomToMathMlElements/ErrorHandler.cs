@@ -61,7 +61,12 @@ internal sealed class ErrorHandler
     // Only the "missed value" warning carries the offending attribute name.
     private static string? AttributeNameFromError(string errorMessage)
     {
-        var match = Regex.Match(errorMessage, "attribute \"([^\"]+)\" missed value", RegexOptions.None, s_matchTimeout);
+        var match = Regex.Match(
+            errorMessage,
+            "attribute \"([^\"]+)\" missed value",
+            RegexOptions.None,
+            s_matchTimeout
+        );
         return match.Success ? match.Groups[1].Value : null;
     }
 
