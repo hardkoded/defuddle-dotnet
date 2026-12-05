@@ -11,8 +11,8 @@ namespace Defuddle.MathMlToLatex;
 /// </summary>
 /// <remarks>
 /// The package parses its input as XML and repairs attributes without a value. The port reads it with the HTML parser, as
-/// the MathML it receives is serialized by an HTML DOM, and that parser accepts those attributes. So the port has no
-/// <c>ErrorHandler</c>.
+/// the MathML it receives is serialized by an HTML DOM, and that parser accepts those attributes. So the port does not
+/// call <see cref="ErrorHandler"/>, which it keeps for parity.
 /// </remarks>
 internal sealed class XmlToMathMlAdapter(ElementsToMathMlAdapter elementsConvertor)
 {
