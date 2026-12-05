@@ -43,7 +43,12 @@ public sealed class InvalidNumberOfChildrenErrorTests
     [Fact]
     public void WhenErrorIsCreatedWithComparisonSettedAsAtLeastReturnsErrorMessageTellingThatNeedExactlyGivenNumberOfChildren()
     {
-        var invalidNumberOfChildrenError = new InvalidNumberOfChildrenException("tag", 4, 2, "at least");
+        var invalidNumberOfChildrenError = new InvalidNumberOfChildrenException(
+            "tag",
+            4,
+            2,
+            "at least"
+        );
 
         var result = invalidNumberOfChildrenError.Message;
 

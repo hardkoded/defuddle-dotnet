@@ -17,7 +17,8 @@ namespace Defuddle.Tests.XmlToMathMlAdapter;
 /// </remarks>
 public sealed class ConvertTests
 {
-    private static Defuddle.MathMlToLatex.XmlToMathMlAdapter MakeSut() => new(new ElementsToMathMlAdapter());
+    private static Defuddle.MathMlToLatex.XmlToMathMlAdapter MakeSut() =>
+        new(new ElementsToMathMlAdapter());
 
     [Fact]
     public void GivenMathStringWithMiTagReturnArrayWithSingleMathmlInterfaceOfNameMathAndChildMi()
@@ -111,10 +112,7 @@ public sealed class ConvertTests
         var result = MakeSut().Convert(MathMlStrings.MfencedWithBrokenAttributeCase5);
 
         Assert.Single(result);
-        AssertMatchesObject(
-            E("math", "", [], [E("mfenced", "", [], [E("mn", "3")])]),
-            result[0]
-        );
+        AssertMatchesObject(E("math", "", [], [E("mfenced", "", [], [E("mn", "3")])]), result[0]);
     }
 
     [Fact]

@@ -18,7 +18,10 @@ internal sealed class JoinWithManySeparators
         IReadOnlyList<string> arr,
         IReadOnlyList<string> separators,
         string defaultSeparator = ""
-    ) => new JoinWithManySeparators(separators.Count > 0 ? separators : [defaultSeparator]).Join(arr);
+    ) =>
+        new JoinWithManySeparators(separators.Count > 0 ? separators : [defaultSeparator]).Join(
+            arr
+        );
 
     private string Join(IReadOnlyList<string> arr)
     {

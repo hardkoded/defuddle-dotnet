@@ -26,7 +26,8 @@ internal sealed class XmlToMathMlAdapter(ElementsToMathMlAdapter elementsConvert
         );
     }
 
-    private static string RemoveLineBreaks(string xml) => xml.Replace("\r\n", string.Empty).Replace("\n", string.Empty).Replace("\r", string.Empty);
+    private static string RemoveLineBreaks(string xml) =>
+        xml.Replace("\r\n", string.Empty).Replace("\n", string.Empty).Replace("\r", string.Empty);
 
     private static string RemoveMsWordPrefixes(string xml) => xml.Replace("mml:", string.Empty);
 }

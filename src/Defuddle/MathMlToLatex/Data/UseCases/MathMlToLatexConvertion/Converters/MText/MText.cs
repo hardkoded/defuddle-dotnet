@@ -48,9 +48,9 @@ internal sealed class MText : IToLatexConverter
             var isAlphanumeric = IsAsciiAlphanumeric(character) || character == " ";
 
             // merge consecutive alphanumeric characters
-            if (isAlphanumeric && chars.Count > 0 && chars[^1].IsAlphanumeric)
+            if (isAlphanumeric && chars.Count > 0 && chars[chars.Count - 1].IsAlphanumeric)
             {
-                chars[^1].Value += character;
+                chars[chars.Count - 1].Value += character;
                 continue;
             }
 

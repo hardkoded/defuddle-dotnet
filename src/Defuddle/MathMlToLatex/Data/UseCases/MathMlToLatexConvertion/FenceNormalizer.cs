@@ -113,7 +113,7 @@ internal sealed class FencePairing
 
         foreach (var child in _children)
         {
-            var top = openFrames.Count > 0 ? openFrames[^1] : null;
+            var top = openFrames.Count > 0 ? openFrames[openFrames.Count - 1] : null;
 
             if (OpensFrame(child, top))
             {
@@ -126,7 +126,7 @@ internal sealed class FencePairing
             if (ClosesFrame(child, top))
             {
                 var frame = Pop(openFrames);
-                current = openFrames.Count > 0 ? openFrames[^1].Content : root;
+                current = openFrames.Count > 0 ? openFrames[openFrames.Count - 1].Content : root;
                 current.Add(MakeFence(frame.Opener, child, frame.Content));
                 paired = true;
                 continue;
@@ -136,7 +136,7 @@ internal sealed class FencePairing
             if (scriptCloser is not null)
             {
                 var frame = Pop(openFrames);
-                current = openFrames.Count > 0 ? openFrames[^1].Content : root;
+                current = openFrames.Count > 0 ? openFrames[openFrames.Count - 1].Content : root;
                 var fence = MakeFence(frame.Opener, scriptCloser, frame.Content);
                 current.Add(
                     new MathMlElement(
@@ -168,7 +168,7 @@ internal sealed class FencePairing
 
     private static Frame Pop(List<Frame> openFrames)
     {
-        var frame = openFrames[^1];
+        var frame = openFrames[openFrames.Count - 1];
         openFrames.RemoveAt(openFrames.Count - 1);
         return frame;
     }

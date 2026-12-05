@@ -21,7 +21,12 @@ public sealed class GenericWrapperTests
     [InlineData("opening brace", "{", ".", "\\left\\{x\\right.")]
     [InlineData("closing brace", ".", "}", "\\left.x\\right\\}")]
     [InlineData("both braces", "{", "}", "\\left\\{x\\right\\}")]
-    public void EscapesAToAValidLatexDelimiterIssue66(string name, string open, string close, string latex)
+    public void EscapesAToAValidLatexDelimiterIssue66(
+        string name,
+        string open,
+        string close,
+        string latex
+    )
     {
         Assert.NotEmpty(name);
         Assert.Equal(latex, new GenericWrapper(open, close).Wrap("x"));

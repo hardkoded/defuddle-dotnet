@@ -34,7 +34,7 @@ public sealed class MsubsupIntegrationTests
     [Fact]
     public void ThrowsInvalidNumberOfChildrenError()
     {
-        var ex = Assert.Throws<FormatException>(() =>
+        var ex = Assert.Throws<Defuddle.MathMlToLatex.InvalidNumberOfChildrenException>(() =>
             DefuddleMathMlToLatex.Convert(
                 "\n<root>\n<math>\n  <msubsup>\n    <mo> &#x222B; </mo>\n    <mn> 0 </mn>\n    <mn> 1 </mn>\n    <mn> 5 </mn>\n  </msubsup>\n</math>\n</root>\n"
             )

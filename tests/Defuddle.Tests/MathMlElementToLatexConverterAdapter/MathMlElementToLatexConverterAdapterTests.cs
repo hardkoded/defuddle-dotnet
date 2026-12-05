@@ -19,7 +19,7 @@ public sealed class MathMlElementToLatexConverterAdapterTests
             { "mfrac", typeof(MFrac) },
             { "mi", typeof(MI) },
             { "mtable", typeof(MTable) },
-            { "mover", typeof(GenericUnderOver) },
+            { "mover", typeof(Defuddle.MathMlToLatex.GenericUnderOver) },
             { "void", typeof(Defuddle.MathMlToLatex.VoidConverter) },
         };
 

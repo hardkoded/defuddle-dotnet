@@ -116,7 +116,7 @@ public sealed class MmultiscriptIntegrationTests
     [Fact]
     public void ThrowsWhenTheBaseIsMissingEntirely()
     {
-        var ex = Assert.Throws<FormatException>(() =>
+        var ex = Assert.Throws<Defuddle.MathMlToLatex.InvalidNumberOfChildrenException>(() =>
             DefuddleMathMlToLatex.Convert("<math><mmultiscripts></mmultiscripts></math>")
         );
         Assert.Equal(

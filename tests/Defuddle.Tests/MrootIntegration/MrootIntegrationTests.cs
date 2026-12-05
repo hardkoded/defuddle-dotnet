@@ -23,7 +23,7 @@ public sealed class MrootIntegrationTests
     [Fact]
     public void ThrowsWhenItDoesNotHaveExactlyTwoChildren()
     {
-        var ex = Assert.Throws<FormatException>(() =>
+        var ex = Assert.Throws<Defuddle.MathMlToLatex.InvalidNumberOfChildrenException>(() =>
             DefuddleMathMlToLatex.Convert(
                 "\n<root>\n<math>\n  <mroot>\n    <mrow>\n      <mi>x</mi>\n      <mo>+</mo>\n      <mi>2</mi>\n    </mrow>\n    <mn>3</mn>\n    <mn>2</mn>\n  </mroot>\n</math>\n</root>\n"
             )

@@ -11,5 +11,8 @@ internal static class FenceGlyphs
     /// The glyphs MathML uses for double-bar (norm) fences: the ascii digraph and the unicode characters <c>‖</c> (U+2016)
     /// and <c>∥</c> (U+2225). Maps to <c>doubleBarFenceGlyphs</c>.
     /// </summary>
-    public static readonly HashSet<string> DoubleBarFenceGlyphs = new(["||", "‖", "∥"], StringComparer.Ordinal);
+    public static readonly HashSet<string> DoubleBarFenceGlyphs = new(
+        ["||", "‖", "∥"],
+        StringComparer.Ordinal
+    );
 }

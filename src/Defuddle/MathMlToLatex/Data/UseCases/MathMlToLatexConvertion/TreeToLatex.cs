@@ -38,7 +38,9 @@ internal static class TreeToLatex
                     continue;
                 }
 
-                memo[node] = new MathMlElementToLatexConverterAdapter(node).ToLatexConverter().Convert();
+                memo[node] = new MathMlElementToLatexConverterAdapter(node)
+                    .ToLatexConverter()
+                    .Convert();
             }
         }
         finally

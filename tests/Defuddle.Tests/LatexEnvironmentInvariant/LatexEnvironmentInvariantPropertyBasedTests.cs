@@ -89,10 +89,18 @@ public sealed class LatexEnvironmentInvariantPropertyBasedTests
             failures
                 .Take(3)
                 .Select(failure =>
-                    "seed " + failure.Seed + "\n  in : " + failure.Mathml + "\n  out: " + failure.Latex
+                    "seed "
+                    + failure.Seed
+                    + "\n  in : "
+                    + failure.Mathml
+                    + "\n  out: "
+                    + failure.Latex
                 )
         );
-        Assert.Equal(string.Empty, failures.Count == 0 ? string.Empty : failures.Count + " violations\n" + report);
+        Assert.Equal(
+            string.Empty,
+            failures.Count == 0 ? string.Empty : failures.Count + " violations\n" + report
+        );
     }
 
     // Deterministic linear congruential generator, so failures reproduce by seed.
@@ -204,7 +212,10 @@ public sealed class LatexEnvironmentInvariantPropertyBasedTests
 
         if (kind < 0.79)
         {
-            return "<munder>" + GenerateNode(random, next) + GenerateNode(random, next) + "</munder>";
+            return "<munder>"
+                + GenerateNode(random, next)
+                + GenerateNode(random, next)
+                + "</munder>";
         }
 
         if (kind < 0.82)
@@ -231,7 +242,9 @@ public sealed class LatexEnvironmentInvariantPropertyBasedTests
 
         if (kind < 0.91)
         {
-            return "<menclose notation=\"box\">" + GenerateChildren(random, next, 2) + "</menclose>";
+            return "<menclose notation=\"box\">"
+                + GenerateChildren(random, next, 2)
+                + "</menclose>";
         }
 
         if (kind < 0.94)
@@ -274,7 +287,10 @@ public sealed class LatexEnvironmentInvariantPropertyBasedTests
             }
             else if (kind < 0.85)
             {
-                output.Append("<mlabeledtr>").Append(GenerateCells(random, depth)).Append("</mlabeledtr>");
+                output
+                    .Append("<mlabeledtr>")
+                    .Append(GenerateCells(random, depth))
+                    .Append("</mlabeledtr>");
             }
             else
             {
@@ -294,7 +310,7 @@ public sealed class LatexEnvironmentInvariantPropertyBasedTests
             stripped = s_innermostEnvironment.Replace(stripped, string.Empty, 1);
         }
 
-        stripped = stripped.Replace("\&", string.Empty);
-        return stripped.Contains('&') || stripped.Contains("\\");
+        stripped = stripped.Replace("\\&", string.Empty);
+        return stripped.Contains('&') || stripped.Contains("\\\\");
     }
 }

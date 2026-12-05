@@ -11,36 +11,38 @@ namespace Defuddle.MathMlToLatex;
 internal sealed class MathMlElementToLatexConverterAdapter
 {
     // Registry mapping each supported MathML tag name to its converter.
-    private static readonly Dictionary<string, Func<MathMlElement, IToLatexConverter>> s_fromMathMlElementToLatexConverter =
-        new(StringComparer.Ordinal)
-        {
-            ["math"] = element => new MathConverter(element),
-            ["mi"] = element => new MI(element),
-            ["mo"] = element => new MO(element),
-            ["mn"] = element => new MN(element),
-            ["msqrt"] = element => new MSqrt(element),
-            ["mfenced"] = element => new MFenced(element),
-            ["mfrac"] = element => new MFrac(element),
-            ["mroot"] = element => new MRoot(element),
-            ["maction"] = element => new MAction(element),
-            ["menclose"] = element => new MEnclose(element),
-            ["merror"] = element => new MError(element),
-            ["mphantom"] = element => new MPhantom(element),
-            ["msup"] = element => new MSup(element),
-            ["msub"] = element => new MSub(element),
-            ["msubsup"] = element => new MSubsup(element),
-            ["mmultiscripts"] = element => new MMultiscripts(element),
-            ["mtext"] = element => new MText(element),
-            ["munderover"] = element => new MUnderover(element),
-            ["mtable"] = element => new MTable(element),
-            ["mtr"] = element => new MTr(element),
-            ["mover"] = element => new GenericUnderOver(element),
-            ["munder"] = element => new GenericUnderOver(element),
-            ["mrow"] = element => new MRow(element),
-            ["mspace"] = element => new MSpace(element),
-            ["mpadded"] = element => new GenericSpacingWrapper(element),
-            ["void"] = element => new VoidConverter(element),
-        };
+    private static readonly Dictionary<
+        string,
+        Func<MathMlElement, IToLatexConverter>
+    > s_fromMathMlElementToLatexConverter = new(StringComparer.Ordinal)
+    {
+        ["math"] = element => new MathConverter(element),
+        ["mi"] = element => new MI(element),
+        ["mo"] = element => new MO(element),
+        ["mn"] = element => new MN(element),
+        ["msqrt"] = element => new MSqrt(element),
+        ["mfenced"] = element => new MFenced(element),
+        ["mfrac"] = element => new MFrac(element),
+        ["mroot"] = element => new MRoot(element),
+        ["maction"] = element => new MAction(element),
+        ["menclose"] = element => new MEnclose(element),
+        ["merror"] = element => new MError(element),
+        ["mphantom"] = element => new MPhantom(element),
+        ["msup"] = element => new MSup(element),
+        ["msub"] = element => new MSub(element),
+        ["msubsup"] = element => new MSubsup(element),
+        ["mmultiscripts"] = element => new MMultiscripts(element),
+        ["mtext"] = element => new MText(element),
+        ["munderover"] = element => new MUnderover(element),
+        ["mtable"] = element => new MTable(element),
+        ["mtr"] = element => new MTr(element),
+        ["mover"] = element => new GenericUnderOver(element),
+        ["munder"] = element => new GenericUnderOver(element),
+        ["mrow"] = element => new MRow(element),
+        ["mspace"] = element => new MSpace(element),
+        ["mpadded"] = element => new GenericSpacingWrapper(element),
+        ["void"] = element => new VoidConverter(element),
+    };
 
     private readonly MathMlElement _mathMlElement;
 

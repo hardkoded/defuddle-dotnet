@@ -34,7 +34,7 @@ public sealed class MunderoverIntegrationTests
     [Fact]
     public void ThrowsInvalidNumberOfChildErrors()
     {
-        var ex = Assert.Throws<FormatException>(() =>
+        var ex = Assert.Throws<Defuddle.MathMlToLatex.InvalidNumberOfChildrenException>(() =>
             DefuddleMathMlToLatex.Convert(
                 "\n<root>\n<math>\n  <munderover>\n    <mo> &#x222B;</mo>\n    <mn> 0 </mn>\n    <mi> &#x221E; </mi>\n    <mi> 1 </mi>\n  </munderover>\n</math>\n</root>\n"
             )

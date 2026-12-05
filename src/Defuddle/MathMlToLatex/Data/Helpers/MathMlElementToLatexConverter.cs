@@ -34,7 +34,8 @@ internal static class MathMlElementToLatexConverter
     /// Resolves the <see cref="IToLatexConverter"/> for an element. Maps to <c>mathMLElementToLaTeXConverter</c>.
     /// </summary>
     public static IToLatexConverter For(MathMlElement mathMlElement) =>
-        s_conversionMemo is not null && s_conversionMemo.TryGetValue(mathMlElement, out var precomputed)
+        s_conversionMemo is not null
+        && s_conversionMemo.TryGetValue(mathMlElement, out var precomputed)
             ? new PrecomputedConverter(precomputed)
             : new MathMlElementToLatexConverterAdapter(mathMlElement).ToLatexConverter();
 

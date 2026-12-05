@@ -12,7 +12,9 @@ internal sealed class MathConverter(MathMlElement mathElement) : IToLatexConvert
         NormalizeWhitespace.NormalizeWhiteSpaces(
             string.Join(
                 " ",
-                mathElement.Children.Select(child => MathMlElementToLatexConverter.For(child).Convert())
+                mathElement.Children.Select(child =>
+                    MathMlElementToLatexConverter.For(child).Convert()
+                )
             )
         );
 }
