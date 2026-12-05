@@ -78,7 +78,7 @@ public sealed class MfracIntegrationTests
     [Fact]
     public void ThrowsWhenItDoesNotHaveExactlyTwoChildren()
     {
-        var ex = Assert.Throws<FormatException>(() =>
+        var ex = Assert.Throws<Defuddle.MathMlToLatex.InvalidNumberOfChildrenException>(() =>
             DefuddleMathMlToLatex.Convert(
                 "\n<root>\n<math>\n  <mfrac>\n    <mi>x</mi>\n    <mn>3</mn>\n    <mi>2</mi>\n  </mfrac>\n</math>\n</root>\n"
             )

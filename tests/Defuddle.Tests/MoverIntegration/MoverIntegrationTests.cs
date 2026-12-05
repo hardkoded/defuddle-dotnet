@@ -51,7 +51,7 @@ public sealed class MoverIntegrationTests
     [Fact]
     public void ThrowsInvalidNumberOfChildrenError()
     {
-        var ex = Assert.Throws<FormatException>(() =>
+        var ex = Assert.Throws<Defuddle.MathMlToLatex.InvalidNumberOfChildrenException>(() =>
             DefuddleMathMlToLatex.Convert(
                 "\n<root>\n<math>\n  <mover accent=\"true\">\n    <mrow>\n      <mi> x </mi>\n      <mo> + </mo>\n      <mi> y </mi>\n      <mo> + </mo>\n      <mi> z </mi>\n    </mrow>\n    <mo> + </mo>\n    <mi> z </mi>\n  </mover>\n</math>\n</root>\n"
             )
